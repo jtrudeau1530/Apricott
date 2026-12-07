@@ -3,4 +3,5 @@
 pub mod graph;
 pub mod patch;
 pub mod portconfig;
+pub mod routes;
 pub mod session;

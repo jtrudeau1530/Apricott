@@ -79,6 +79,9 @@ pub struct ModuleInstance {
     /// Friendly name of the chosen app, shown while it is closed.
     #[serde(default)]
     pub device_label: String,
+    /// Port chosen on the card (Hardware Input); empty = automatic.
+    #[serde(default)]
+    pub device_port: String,
     /// Permanent id shared by the GUI, the service and profiles.
     #[serde(default)]
     pub uid: u64,
@@ -180,6 +183,7 @@ impl ModuleInstance {
             stream_id: None,
             device_name: "default".into(),
             device_label: String::new(),
+            device_port: String::new(),
             uid: 0,
             pos: [0, 0],
             size: module_type.size,

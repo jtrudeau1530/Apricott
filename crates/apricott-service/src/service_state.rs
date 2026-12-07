@@ -48,6 +48,8 @@ pub struct ServiceState {
     pub routing_dirty: bool,
     /// Apps seen playing/recording: (matcher, label).
     pub apps: Vec<(String, String)>,
+    /// Capture devices' ports, for the Hardware Input picker.
+    pub input_ports: Vec<apricott_common::ipc::DevicePorts>,
     /// Routing notices shown in the GUI.
     pub notices: Vec<String>,
     /// Switch modules currently on / in state B (by uid).
@@ -107,6 +109,7 @@ impl ServiceState {
             pending_events: Vec::new(),
             routing_dirty: true,
             apps: Vec::new(),
+            input_ports: Vec::new(),
             notices: Vec::new(),
             offline: Vec::new(),
             switches_on: Default::default(),
@@ -394,9 +397,24 @@ impl ServiceState {
 
     pub fn set_device_name(&mut self, module_id: ModuleId, device_name: String) {
         if let Some(module) = self.modules.get_mut(module_id) {
+            // a port belongs to its card
+            if module.device_name != device_name {
+                module.device_port.clear();
+            }
             module.device_name = device_name;
             self.dirty = true;
             self.notify_engine();
+        }
+    }
+
+    /// Choose the port on a Hardware Input's card.
+    pub fn set_device_port(&mut self, module_id: ModuleId, port: String) {
+        if let Some(module) = self.modules.get_mut(module_id) {
+            if module.device_port != port {
+                module.device_port = port;
+                self.dirty = true;
+                self.routing_dirty = true;
+            }
         }
     }
 
@@ -544,6 +562,9 @@ impl ServiceState {
                     }
                     if let (Some(l), Some(m)) = (&pm.device_label, self.modules.get_mut(id)) {
                         m.device_label = l.clone();
+                    }
+                    if let (Some(p), Some(m)) = (&pm.device_port, self.modules.get_mut(id)) {
+                        m.device_port = p.clone();
                     }
                 }
                 None => {
@@ -746,6 +767,7 @@ impl ServiceState {
                 slot_index: i,
                 device_name: Some(m.device_name.clone()),
                 device_label: Some(m.device_label.clone()).filter(|l| !l.is_empty()),
+                device_port: Some(m.device_port.clone()).filter(|p| !p.is_empty()),
                 uid: Some(m.uid),
                 pos: Some(m.pos),
             })
@@ -836,6 +858,7 @@ fn module_to_ipc(m: &ModuleInstance) -> IpcModule {
         audio_kind: audio_kind_str.into(),
         device_name: m.device_name.clone(),
         device_label: m.device_label.clone(),
+        device_port: m.device_port.clone(),
         params: m.params.clone(),
         uid: m.uid,
         pos: m.pos,

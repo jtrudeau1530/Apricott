@@ -596,7 +596,7 @@ fn copy_selection(state: &mut AppState) {
         .iter()
         .map(|id| {
             let m = &state.modules[*id];
-            (m.type_name.clone(), [m.pos[0] - min[0], m.pos[1] - min[1]], m.device_name.clone(), m.device_label.clone())
+            (m.type_name.clone(), [m.pos[0] - min[0], m.pos[1] - min[1]], m.device_name.clone(), m.device_label.clone(), m.device_port.clone())
         })
         .collect();
     let index = |j: JackId| -> Option<(usize, u8)> {
@@ -637,7 +637,7 @@ fn paste_clipboard(state: &mut AppState, cursor: Option<egui::Pos2>) {
         b[0] += GRID;
     }
     let mut new_ids: Vec<Option<ModuleId>> = Vec::new();
-    for ((_, off, dev, label), t) in mods.iter().zip(&types) {
+    for ((_, off, dev, label, port), t) in mods.iter().zip(&types) {
         let Some(t) = t else {
             new_ids.push(None);
             continue;
@@ -646,9 +646,14 @@ fn paste_clipboard(state: &mut AppState, cursor: Option<egui::Pos2>) {
         if let Some(m) = state.modules.get_mut(id) {
             m.device_name = dev.clone();
             m.device_label = label.clone();
+            m.device_port = port.clone();
         }
         if let Some(uid) = state.modules.get(id).map(|m| m.uid) {
             state.send_ipc_cmd(apricott_common::ipc::ClientMessage::SetDeviceAt { uid, device_name: dev.clone(), device_label: label.clone() });
+            // after the device: a new device clears the port
+            if !port.is_empty() {
+                state.send_ipc_cmd(apricott_common::ipc::ClientMessage::SetDevicePort { uid, port: port.clone() });
+            }
         }
         new_ids.push(Some(id));
     }

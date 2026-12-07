@@ -74,7 +74,7 @@ pub struct AppState {
     pub hover_jack: Option<JackId>,
     /// Copied modules: (type, offset from the group's top-left, settings, label),
     /// plus their cables: (from index, jack, to index, jack, colour).
-    pub clipboard: Option<(Vec<(String, [i32; 2], String, String)>, Vec<(usize, u8, usize, u8, usize)>)>,
+    pub clipboard: Option<(Vec<(String, [i32; 2], String, String, String)>, Vec<(usize, u8, usize, u8, usize)>)>,
     /// Stream Deck + units plugged in: (serial, label), from the service.
     pub deck_list: Vec<(String, String)>,
     /// What wired DATA outputs publish (live), from the service.
@@ -146,6 +146,8 @@ pub struct AppState {
     pub alsa_capture_devices: Vec<(String, String)>,
     /// Apps currently playing/recording: (matcher, label).
     pub app_list: Vec<(String, String)>,
+    /// Capture devices' ports, for the Hardware Input picker.
+    pub input_ports: Vec<apricott_common::ipc::DevicePorts>,
     /// Routing notices from the service (fallbacks, inactive modules...).
     pub routing_notices: Vec<String>,
     /// Visual-only canvas decor (areas, notes, cable clips).
@@ -229,6 +231,7 @@ impl AppState {
             alsa_playback_devices: Vec::new(),
             alsa_capture_devices: Vec::new(),
             app_list: Vec::new(),
+            input_ports: Vec::new(),
             routing_notices: Vec::new(),
             decor: Default::default(),
         }
@@ -268,6 +271,7 @@ impl AppState {
                 if let Some(module) = self.modules.get_mut(module_id) {
                     module.device_name = ipc_mod.device_name.clone();
                     module.device_label = ipc_mod.device_label.clone();
+                    module.device_port = ipc_mod.device_port.clone();
                 }
             }
         }

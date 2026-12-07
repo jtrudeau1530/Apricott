@@ -3,7 +3,7 @@
 
 use crate::graph::{Graph, Node, Port};
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Desired routing, from a patch file or built by the service from the canvas.
 #[derive(Debug, Deserialize, Default, Clone, PartialEq)]
@@ -18,6 +18,9 @@ pub struct Patch {
     pub wire: Vec<Wire>,
     #[serde(default)]
     pub virtual_devices: Vec<VirtualDevice>,
+    /// Input port to keep active on a capture device: node.name -> route name.
+    #[serde(default)]
+    pub input_ports: BTreeMap<String, String>,
 }
 
 /// A named virtual device Apricott creates (node.name starts "apricott_vdev_").
