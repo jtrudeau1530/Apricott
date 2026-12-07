@@ -23,7 +23,7 @@ Modules so far include hardware and virtual I/O, app sources and sinks, splitter
 
 ## Requirements
 
-- Linux with PipeWire 1.6 or newer and WirePlumber 0.5 or newer, running a systemd user session. That's Arch (and Arch-based distros), current Fedora and Ubuntu 26.04 for now. Debian 13, Ubuntu 24.04 to 25.10 and Mint 22 ship an older PipeWire, so they aren't supported yet.
+- Linux with PipeWire 1.4.2 or newer and WirePlumber 0.5 or newer, running a systemd user session. That's Arch (and Arch-based distros), current Fedora, Debian 13, Ubuntu 25.10 and Ubuntu 26.04. Ubuntu 24.04 and Mint 22 ship an older PipeWire, so they aren't supported yet.
 - Global hotkeys currently use KDE Plasma's shortcut system. I do plan on expanding support for those.
 - A few runtime bits most desktops already have: `pipewire-alsa`, ALSA, `libxkbcommon-x11` and a Vulkan or OpenGL driver. The installer checks for these.
 - A Stream Deck + is optional (the installer can add a udev rule for it, which needs sudo).
@@ -33,8 +33,8 @@ Modules so far include hardware and virtual I/O, app sources and sinks, splitter
 Grab the latest release from the [download page](https://getapricott.net/download.php), then:
 
 ```sh
-tar xf apricott-0.1.0-x86_64-linux.tar.gz
-cd apricott-0.1.0-x86_64-linux
+tar xf apricott-0.1.1-x86_64-linux.tar.gz
+cd apricott-0.1.1-x86_64-linux
 ./install.sh
 ```
 
