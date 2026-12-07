@@ -1,0 +1,46 @@
+name = "Key Gate"
+description = "Lets audio through only when on: hold a key (push-to-talk), toggle with a key, or click."
+category = "Switches"
+audio_kind = "switch"
+channels = 2
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 16
+y = 150
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 48
+y = 150
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 200
+jack_id = 3
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 200
+jack_id = 4
+jack_style = 2
+
+[[jacks]]
+label = "CTRL"
+type = "input"
+x = 32
+y = 116
+jack_id = 9
+jack_style = 1
+signal = "control"

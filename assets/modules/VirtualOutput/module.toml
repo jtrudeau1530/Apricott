@@ -1,0 +1,21 @@
+name = "Virtual Output"
+description = "An output device you name. Whatever apps play into it comes out of these jacks."
+category = "Inputs / Sources"
+audio_kind = "virtual_output"
+channels = 2
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 95
+jack_id = 1
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 95
+jack_id = 2
+jack_style = 2

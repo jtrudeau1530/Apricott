@@ -1,0 +1,54 @@
+name = "Mixer"
+description = "Mixes two stereo inputs (A and B) into one stereo output."
+category = "Processing"
+audio_kind = "lua_processor"
+script = "script.lua"
+channels = 2
+
+[[jacks]]
+label = "A L"
+type = "input"
+x = 16
+y = 60
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "A R"
+type = "input"
+x = 48
+y = 60
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "B L"
+type = "input"
+x = 16
+y = 120
+jack_id = 3
+jack_style = 1
+
+[[jacks]]
+label = "B R"
+type = "input"
+x = 48
+y = 120
+jack_id = 4
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 200
+jack_id = 5
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 200
+jack_id = 6
+jack_style = 2

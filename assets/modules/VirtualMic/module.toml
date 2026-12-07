@@ -1,0 +1,21 @@
+name = "Virtual Mic"
+description = "A microphone device you name (e.g. Discord Mix). Apps that pick it hear whatever you cable in."
+category = "Outputs"
+audio_kind = "virtual_mic"
+channels = 2
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 16
+y = 95
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 48
+y = 95
+jack_id = 2
+jack_style = 1

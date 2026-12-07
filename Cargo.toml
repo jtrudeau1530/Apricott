@@ -1,0 +1,7 @@
+[workspace]
+members = ["crates/apricott-common", "crates/apricott-service", "crates/apricott-gui", "crates/apricott-sm"]
+default-members = ["crates/apricott-gui"]
+resolver = "2"
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,86 @@
+name = "Mixer 4"
+description = "Mixes 4 stereo inputs (A-D) into one stereo output."
+category = "Processing"
+audio_kind = "lua_processor"
+script = "script.lua"
+channels = 2
+
+[[jacks]]
+label = "A L"
+type = "input"
+x = 8
+y = 60
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "A R"
+type = "input"
+x = 24
+y = 60
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "B L"
+type = "input"
+x = 40
+y = 60
+jack_id = 3
+jack_style = 1
+
+[[jacks]]
+label = "B R"
+type = "input"
+x = 56
+y = 60
+jack_id = 4
+jack_style = 1
+
+[[jacks]]
+label = "C L"
+type = "input"
+x = 8
+y = 104
+jack_id = 5
+jack_style = 1
+
+[[jacks]]
+label = "C R"
+type = "input"
+x = 24
+y = 104
+jack_id = 6
+jack_style = 1
+
+[[jacks]]
+label = "D L"
+type = "input"
+x = 40
+y = 104
+jack_id = 7
+jack_style = 1
+
+[[jacks]]
+label = "D R"
+type = "input"
+x = 56
+y = 104
+jack_id = 8
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 200
+jack_id = 9
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 200
+jack_id = 10
+jack_style = 2

@@ -1,0 +1,150 @@
+name = "Mixer 8"
+description = "Mixes 8 stereo inputs (A-H) into one stereo output."
+category = "Processing"
+audio_kind = "lua_processor"
+script = "script.lua"
+channels = 2
+
+[[jacks]]
+label = "A L"
+type = "input"
+x = 8
+y = 56
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "A R"
+type = "input"
+x = 24
+y = 56
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "B L"
+type = "input"
+x = 40
+y = 56
+jack_id = 3
+jack_style = 1
+
+[[jacks]]
+label = "B R"
+type = "input"
+x = 56
+y = 56
+jack_id = 4
+jack_style = 1
+
+[[jacks]]
+label = "C L"
+type = "input"
+x = 8
+y = 92
+jack_id = 5
+jack_style = 1
+
+[[jacks]]
+label = "C R"
+type = "input"
+x = 24
+y = 92
+jack_id = 6
+jack_style = 1
+
+[[jacks]]
+label = "D L"
+type = "input"
+x = 40
+y = 92
+jack_id = 7
+jack_style = 1
+
+[[jacks]]
+label = "D R"
+type = "input"
+x = 56
+y = 92
+jack_id = 8
+jack_style = 1
+
+[[jacks]]
+label = "E L"
+type = "input"
+x = 8
+y = 128
+jack_id = 9
+jack_style = 1
+
+[[jacks]]
+label = "E R"
+type = "input"
+x = 24
+y = 128
+jack_id = 10
+jack_style = 1
+
+[[jacks]]
+label = "F L"
+type = "input"
+x = 40
+y = 128
+jack_id = 11
+jack_style = 1
+
+[[jacks]]
+label = "F R"
+type = "input"
+x = 56
+y = 128
+jack_id = 12
+jack_style = 1
+
+[[jacks]]
+label = "G L"
+type = "input"
+x = 8
+y = 164
+jack_id = 13
+jack_style = 1
+
+[[jacks]]
+label = "G R"
+type = "input"
+x = 24
+y = 164
+jack_id = 14
+jack_style = 1
+
+[[jacks]]
+label = "H L"
+type = "input"
+x = 40
+y = 164
+jack_id = 15
+jack_style = 1
+
+[[jacks]]
+label = "H R"
+type = "input"
+x = 56
+y = 164
+jack_id = 16
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 216
+jack_id = 17
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 216
+jack_id = 18
+jack_style = 2

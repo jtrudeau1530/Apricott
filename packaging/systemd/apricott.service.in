@@ -1,0 +1,24 @@
+# Apricott audio router -- systemd user service.
+# install.sh copies this file to ~/.config/systemd/user/apricott.service.
+# %h is your home folder; the program finds its assets next to itself and
+# keeps your racks in ~/.local/share/apricott/profiles.
+[Unit]
+Description=Apricott audio router (routes app audio in PipeWire)
+Documentation=https://getapricott.net
+After=pipewire.service wireplumber.service
+Wants=wireplumber.service
+# Give up after 5 failed starts in 2 minutes instead of looping forever.
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=%h/.local/opt/apricott/bin/apricott-service
+Environment=RUST_LOG=info
+# Restart after a crash. While it is down, WirePlumber routes new apps
+# normally and the links Apricott made stay up.
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

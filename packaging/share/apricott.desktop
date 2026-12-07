@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Apricott
+GenericName=Audio Router
+Comment=Patch your apps, mics and speakers together on a virtual rack
+Exec=apricott-gui
+Icon=apricott
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;
+Keywords=audio;pipewire;router;mixer;patch;
+StartupWMClass=apricott

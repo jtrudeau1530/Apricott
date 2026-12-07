@@ -1,0 +1,348 @@
+//! Control boards and control signals (4-pin control cables).
+// module settings live in device_name as JSON, so profiles save them
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+/// Cable colour index of a control cable, drawn as a 4-strand ribbon.
+pub const RIBBON: usize = 1000;
+pub const DATA_CABLE: usize = 1001;
+/// Every module has its DATA side port on this jack.
+pub const DATA_JACK: u8 = 200;
+
+// Control Board jacks: column c uses 10*c + role, master is column 9
+pub const ROLE_IN_L: u8 = 1;
+pub const ROLE_IN_R: u8 = 2;
+pub const ROLE_OUT_L: u8 = 3;
+pub const ROLE_OUT_R: u8 = 4;
+pub const ROLE_MUTE: u8 = 5;
+pub const ROLE_P1: u8 = 6;
+pub const ROLE_P3: u8 = 8;
+pub const ROLE_COMP: u8 = 9;
+pub const MASTER_COL: u8 = 9;
+
+pub fn board_jack(col: u8, role: u8) -> u8 {
+    col * 10 + role
+}
+
+pub fn board_role(num: u8) -> (u8, u8) {
+    // 100+ are DATA outputs (per column, and every module's 200): no column
+    if num >= 100 {
+        return (NO_COL, 0);
+    }
+    (num / 10, num % 10)
+}
+
+/// DATA outputs don't belong to a fader column.
+pub const NO_COL: u8 = 255;
+
+/// Slider position of 0 dB: mid travel, so composite 0 is 0 dB.
+pub const UNITY_POS: f32 = 0.5;
+
+/// Slider travel (0..1) to dB; None = -inf.
+/// Top half 0..+12 dB, bottom half down to -60 dB, -inf at the very bottom.
+pub fn pos_to_db(p: f32) -> Option<f32> {
+    let p = p.clamp(0.0, 1.0);
+    if p <= 0.001 {
+        None
+    } else if p >= UNITY_POS {
+        Some((p - UNITY_POS) / (1.0 - UNITY_POS) * 12.0)
+    } else if p >= 0.25 {
+        Some(-20.0 + (p - 0.25) / 0.25 * 20.0)
+    } else {
+        Some(-60.0 + p / 0.25 * 40.0)
+    }
+}
+
+pub fn db_to_pos(db: Option<f32>) -> f32 {
+    match db {
+        None => 0.0,
+        Some(db) if db >= 0.0 => (UNITY_POS + db / 12.0 * (1.0 - UNITY_POS)).min(1.0),
+        Some(db) if db >= -20.0 => 0.25 + (db + 20.0) / 20.0 * 0.25,
+        Some(db) => ((db + 60.0) / 40.0 * 0.25).max(0.0),
+    }
+}
+
+// scale 0 taper: 0 dB at 3/4 of travel
+fn old_pos_to_db(p: f32) -> Option<f32> {
+    let p = p.clamp(0.0, 1.0);
+    if p <= 0.001 {
+        None
+    } else if p >= 0.75 {
+        Some((p - 0.75) / 0.25 * 12.0)
+    } else if p >= 0.25 {
+        Some(-30.0 + (p - 0.25) / 0.5 * 30.0)
+    } else {
+        Some(-60.0 + p / 0.25 * 30.0)
+    }
+}
+
+pub fn pos_to_gain(p: f32) -> f32 {
+    pos_to_db(p).map(|db| 10f32.powf(db / 20.0)).unwrap_or(0.0)
+}
+
+pub fn db_text(p: f32) -> String {
+    match pos_to_db(p) {
+        None => "-INF dB".into(),
+        Some(db) if db.abs() < 0.05 => "0.0 dB".into(),
+        Some(db) => format!("{db:+.1} dB"),
+    }
+}
+
+/// Maps a composite value (-1..+1) onto slider travel (0..1).
+pub fn composite_to_pos(v: f32) -> f32 {
+    ((v.clamp(-1.0, 1.0) + 1.0) / 2.0).clamp(0.0, 1.0)
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Slot {
+    /// Slider position 0..1.
+    pub level: f32,
+    pub mute: bool,
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Slot { level: UNITY_POS, mute: false }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Strip {
+    #[serde(default)]
+    pub name: String,
+    /// Profiles 1/2/3.
+    #[serde(default)]
+    pub slots: [Slot; 3],
+    /// index into slots
+    #[serde(default)]
+    pub active: u8,
+}
+
+impl Strip {
+    pub fn cur(&self) -> Slot {
+        self.slots[(self.active as usize).min(2)]
+    }
+    pub fn cur_mut(&mut self) -> &mut Slot {
+        &mut self.slots[(self.active as usize).min(2)]
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct BoardState {
+    #[serde(default)]
+    pub columns: Vec<Strip>,
+    /// Master slider position 0..1.
+    #[serde(default = "unity")]
+    pub master: f32,
+    /// 0: 0 dB at 3/4 travel (converted to 1 on load), 1: 0 dB at mid travel.
+    #[serde(default)]
+    pub scale: u8,
+}
+
+fn unity() -> f32 {
+    UNITY_POS
+}
+
+fn from_json<T: DeserializeOwned>(s: &str, fallback: impl FnOnce() -> T) -> T {
+    serde_json::from_str(s).unwrap_or_else(|_| fallback())
+}
+
+fn to_json_string<T: Serialize>(v: &T) -> String {
+    serde_json::to_string(v).unwrap_or_default()
+}
+
+impl BoardState {
+    /// Missing columns are added as CH n.
+    pub fn parse(device_name: &str, cols: usize) -> Self {
+        let mut b = from_json(device_name, || BoardState { columns: vec![], master: UNITY_POS, scale: 1 });
+        if b.scale == 0 {
+            let conv = |p: f32| (db_to_pos(old_pos_to_db(p)) * 1000.0).round() / 1000.0;
+            b.master = conv(b.master);
+            for s in &mut b.columns {
+                for slot in &mut s.slots {
+                    slot.level = conv(slot.level);
+                }
+            }
+            b.scale = 1;
+        }
+        b.columns.truncate(cols);
+        while b.columns.len() < cols {
+            let n = b.columns.len() + 1;
+            b.columns.push(Strip { name: format!("CH {n}"), slots: Default::default(), active: 0 });
+        }
+        b
+    }
+    pub fn to_json(&self) -> String {
+        to_json_string(self)
+    }
+}
+
+/// Counts fader columns from the board's jacks.
+pub fn board_columns(jack_nums: impl Iterator<Item = u8>) -> usize {
+    jack_nums
+        .map(board_role)
+        .filter(|(c, r)| *c != MASTER_COL && *r == ROLE_IN_L)
+        .map(|(c, _)| c as usize + 1)
+        .max()
+        .unwrap_or(0)
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct HotkeyConfig {
+    /// Key combo ("Ctrl+Shift+F"); empty = none yet.
+    #[serde(default)]
+    pub combo: String,
+    /// On while held; otherwise each press toggles.
+    #[serde(default)]
+    pub hold: bool,
+    /// hold mode: stays on this long after release
+    #[serde(default)]
+    pub decay_ms: f32,
+    /// mute ramp time, ms
+    #[serde(default)]
+    pub fade_ms: f32,
+}
+
+impl HotkeyConfig {
+    pub fn parse(s: &str) -> Self {
+        from_json(s, || HotkeyConfig { combo: String::new(), hold: false, decay_ms: 0.0, fade_ms: 0.0 })
+    }
+    pub fn to_json(&self) -> String {
+        to_json_string(self)
+    }
+}
+
+// dial ranges, ms
+pub const DECAY_MAX_MS: f32 = 2000.0;
+pub const FADE_MAX_MS: f32 = 3000.0;
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct CompositeConfig {
+    /// -1..+1
+    #[serde(default)]
+    pub value: f32,
+    /// Change per UP / DN press.
+    #[serde(default = "default_step")]
+    pub step: f32,
+}
+
+fn default_step() -> f32 {
+    0.1
+}
+
+pub const STEP_MIN: f32 = 0.01;
+pub const STEP_MAX: f32 = 0.5;
+
+// Composite Controller inputs are UP 7, DN 8, RST 9; outputs are jacks 1-6.
+pub const COMPOSITE_UP: u8 = 7;
+pub const COMPOSITE_RESET: u8 = 9;
+
+impl CompositeConfig {
+    pub fn parse(s: &str) -> Self {
+        from_json(s, || CompositeConfig { value: 0.0, step: default_step() })
+    }
+    pub fn to_json(&self) -> String {
+        to_json_string(self)
+    }
+    /// 0 = UP, 1 = DN, anything else resets.
+    pub fn press(&mut self, button: u8) {
+        self.value = match button {
+            0 => self.value + self.step,
+            1 => self.value - self.step,
+            _ => 0.0,
+        };
+        self.value = ((self.value.clamp(-1.0, 1.0)) * 1000.0).round() / 1000.0;
+    }
+}
+
+pub fn value_text(v: f32) -> String {
+    if v.abs() < 0.005 {
+        "0.00".into()
+    } else {
+        format!("{v:+.2}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taper_ends_and_unity() {
+        assert_eq!(pos_to_db(0.0), None);
+        assert!((pos_to_db(UNITY_POS).unwrap()).abs() < 1e-5);
+        assert!((pos_to_db(1.0).unwrap() - 12.0).abs() < 1e-5);
+        assert!((pos_to_gain(UNITY_POS) - 1.0).abs() < 1e-5);
+        assert_eq!(db_text(0.0), "-INF dB");
+        assert_eq!(db_text(UNITY_POS), "0.0 dB");
+        // monotonic
+        let mut last = -1000.0;
+        for i in 1..=100 {
+            let db = pos_to_db(i as f32 / 100.0).unwrap();
+            assert!(db > last);
+            last = db;
+        }
+    }
+
+    #[test]
+    fn old_scale_keeps_db() {
+        let old = r#"{"columns":[{"name":"CH 1","slots":[{"level":0.75,"mute":false},{"level":0.25,"mute":true},{"level":1.0,"mute":false}],"active":0}],"master":0.0}"#;
+        let b = BoardState::parse(old, 1);
+        assert_eq!(b.scale, 1);
+        assert_eq!(b.columns[0].slots[0].level, UNITY_POS);
+        assert!((pos_to_db(b.columns[0].slots[1].level).unwrap() + 30.0).abs() < 0.15);
+        assert_eq!(b.columns[0].slots[2].level, 1.0);
+        assert_eq!(b.master, 0.0);
+        // converted once only
+        assert_eq!(BoardState::parse(&b.to_json(), 1), b);
+    }
+
+    #[test]
+    fn db_round_trips() {
+        for i in 1..=100 {
+            let p = i as f32 / 100.0;
+            assert!((db_to_pos(pos_to_db(p)) - p).abs() < 1e-4, "{p}");
+        }
+    }
+
+    #[test]
+    fn composite_maps_absolute() {
+        assert_eq!(composite_to_pos(-1.0), 0.0);
+        assert_eq!(composite_to_pos(0.0), 0.5);
+        assert_eq!(pos_to_db(composite_to_pos(0.0)), Some(0.0)); // composite 0 = 0 dB
+        assert_eq!(composite_to_pos(1.0), 1.0);
+    }
+
+    #[test]
+    fn board_parse_resizes() {
+        let b = BoardState::parse("default", 4);
+        assert_eq!(b.columns.len(), 4);
+        assert_eq!(b.columns[2].name, "CH 3");
+        let mut b2 = b.clone();
+        b2.columns[1].cur_mut().mute = true;
+        let back = BoardState::parse(&b2.to_json(), 4);
+        assert_eq!(back, b2);
+        assert_eq!(BoardState::parse(&b2.to_json(), 2).columns.len(), 2);
+    }
+
+    #[test]
+    fn composite_press() {
+        let mut c = CompositeConfig::parse("");
+        c.step = 0.4;
+        c.press(0);
+        c.press(0);
+        c.press(0);
+        assert_eq!(c.value, 1.0);
+        c.press(1);
+        assert!((c.value - 0.6).abs() < 1e-6);
+        c.press(2);
+        assert_eq!(c.value, 0.0);
+    }
+
+    #[test]
+    fn column_count() {
+        let nums = [1u8, 2, 3, 4, 11, 12, 13, 14, 93, 94, 99, 100, 101, 109, 200];
+        assert_eq!(board_columns(nums.into_iter()), 2);
+    }
+}

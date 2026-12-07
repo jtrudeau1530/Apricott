@@ -1,0 +1,7 @@
+# Apricott: let the logged-in user use Elgato Stream Deck devices
+# (Elgato vendor ID 0fd9) without root.
+# Install: sudo install -m644 60-apricott-streamdeck.rules /etc/udev/rules.d/
+#          sudo udevadm control --reload-rules && sudo udevadm trigger
+# Then unplug and re-plug the Stream Deck.
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0fd9", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="0fd9", TAG+="uaccess"

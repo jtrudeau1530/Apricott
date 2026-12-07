@@ -1,0 +1,94 @@
+name = "Control Board 1"
+description = "One fader column (slider in dB, mute, profiles 1/2/3, control inputs), no master."
+category = "Control"
+audio_kind = "control_board"
+channels = 2
+# Base pixels (jack x included), laid out like one column of Control Board 2.
+width = 128
+height = 528
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 48
+y = 46
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 80
+y = 46
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 48
+y = 82
+jack_id = 3
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 80
+y = 82
+jack_id = 4
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 64
+y = 384
+jack_id = 5
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 40
+y = 440
+jack_id = 6
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 64
+y = 440
+jack_id = 7
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 88
+y = 440
+jack_id = 8
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 64
+y = 484
+jack_id = 9
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 90
+y = 484
+jack_id = 100
+jack_style = 2
+signal = "data"

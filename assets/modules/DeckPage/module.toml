@@ -1,0 +1,199 @@
+name = "Stream Deck Page"
+description = "One page of the Stream Deck +: 8 keys (push, toggle or go to a page), 4 dials (-1..+1 value + press), 4 screen sections showing what is wired into their DATA inputs."
+category = "External Connections"
+audio_kind = "deck_page"
+channels = 0
+# Base pixels. Panel controls follow the jacks: each key sits above its K
+# output, each strip section above its S input, each dial above its D / P
+# outputs.
+width = 304
+height = 320
+
+[[jacks]]
+label = "K1"
+type = "output"
+x = 47
+y = 86
+jack_id = 1
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K2"
+type = "output"
+x = 117
+y = 86
+jack_id = 2
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K3"
+type = "output"
+x = 187
+y = 86
+jack_id = 3
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K4"
+type = "output"
+x = 257
+y = 86
+jack_id = 4
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K5"
+type = "output"
+x = 47
+y = 162
+jack_id = 5
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K6"
+type = "output"
+x = 117
+y = 162
+jack_id = 6
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K7"
+type = "output"
+x = 187
+y = 162
+jack_id = 7
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "K8"
+type = "output"
+x = 257
+y = 162
+jack_id = 8
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "S1"
+type = "input"
+x = 47
+y = 222
+jack_id = 31
+jack_style = 1
+signal = "data"
+
+[[jacks]]
+label = "S2"
+type = "input"
+x = 117
+y = 222
+jack_id = 32
+jack_style = 1
+signal = "data"
+
+[[jacks]]
+label = "S3"
+type = "input"
+x = 187
+y = 222
+jack_id = 33
+jack_style = 1
+signal = "data"
+
+[[jacks]]
+label = "S4"
+type = "input"
+x = 257
+y = 222
+jack_id = 34
+jack_style = 1
+signal = "data"
+
+[[jacks]]
+label = "D1"
+type = "output"
+x = 31
+y = 296
+jack_id = 11
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "P1"
+type = "output"
+x = 63
+y = 296
+jack_id = 21
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "D2"
+type = "output"
+x = 101
+y = 296
+jack_id = 12
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "P2"
+type = "output"
+x = 133
+y = 296
+jack_id = 22
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "D3"
+type = "output"
+x = 171
+y = 296
+jack_id = 13
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "P3"
+type = "output"
+x = 203
+y = 296
+jack_id = 23
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "D4"
+type = "output"
+x = 241
+y = 296
+jack_id = 14
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "P4"
+type = "output"
+x = 273
+y = 296
+jack_id = 24
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = ""
+type = "input"
+x = 0
+y = 24
+jack_id = 40
+jack_style = 1
+signal = "data"

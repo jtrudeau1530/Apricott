@@ -1,0 +1,21 @@
+name = "Hardware Input"
+description = "A microphone or other input device. Choose it on the screen."
+category = "Inputs / Sources"
+audio_kind = "hardware_input"
+channels = 2
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 95
+jack_id = 1
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 95
+jack_id = 2
+jack_style = 2

@@ -1,0 +1,62 @@
+name = "A/B Switch"
+description = "Sends the input to output A or output B. Switch with a key (hold or toggle) or a click."
+category = "Switches"
+audio_kind = "switch"
+channels = 2
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 16
+y = 150
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 48
+y = 150
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "A L"
+type = "output"
+x = 16
+y = 190
+jack_id = 3
+jack_style = 2
+
+[[jacks]]
+label = "A R"
+type = "output"
+x = 48
+y = 190
+jack_id = 4
+jack_style = 2
+
+[[jacks]]
+label = "B L"
+type = "output"
+x = 16
+y = 225
+jack_id = 5
+jack_style = 2
+
+[[jacks]]
+label = "B R"
+type = "output"
+x = 48
+y = 225
+jack_id = 6
+jack_style = 2
+
+[[jacks]]
+label = "CTRL"
+type = "input"
+x = 32
+y = 116
+jack_id = 9
+jack_style = 1
+signal = "control"

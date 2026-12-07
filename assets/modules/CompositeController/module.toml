@@ -1,0 +1,86 @@
+name = "Composite Controller"
+description = "A -1 to +1 control signal: UP / DN / RST step it or reset it to 0 (click, or wire a Hotkey Detector into their inputs); the dial turns by hand. Six control outputs."
+category = "External Connections"
+audio_kind = "composite_controller"
+channels = 0
+
+[[jacks]]
+label = "1"
+type = "output"
+x = 16
+y = 186
+jack_id = 1
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "output"
+x = 48
+y = 186
+jack_id = 2
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "output"
+x = 16
+y = 210
+jack_id = 3
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "4"
+type = "output"
+x = 48
+y = 210
+jack_id = 4
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "5"
+type = "output"
+x = 16
+y = 234
+jack_id = 5
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "6"
+type = "output"
+x = 48
+y = 234
+jack_id = 6
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "UP"
+type = "input"
+x = 13
+y = 126
+jack_id = 7
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "DN"
+type = "input"
+x = 32
+y = 126
+jack_id = 8
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "RST"
+type = "input"
+x = 51
+y = 126
+jack_id = 9
+jack_style = 1
+signal = "control"

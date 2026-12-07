@@ -1,0 +1,59 @@
+name = "Hotkey Detector"
+description = "Turns a hotkey into an on/off control signal: toggle or hold, with decay and fade. Six control outputs."
+category = "External Connections"
+audio_kind = "hotkey_detector"
+channels = 0
+
+[[jacks]]
+label = "1"
+type = "output"
+x = 16
+y = 158
+jack_id = 1
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "output"
+x = 48
+y = 158
+jack_id = 2
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "output"
+x = 16
+y = 192
+jack_id = 3
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "4"
+type = "output"
+x = 48
+y = 192
+jack_id = 4
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "5"
+type = "output"
+x = 16
+y = 226
+jack_id = 5
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "6"
+type = "output"
+x = 48
+y = 226
+jack_id = 6
+jack_style = 2
+signal = "control"

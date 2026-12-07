@@ -1,0 +1,21 @@
+name = "Hardware Output"
+description = "Speakers or headphones. Choose the device on the screen."
+category = "Outputs"
+audio_kind = "hardware_output"
+channels = 2
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 16
+y = 95
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 48
+y = 95
+jack_id = 2
+jack_style = 1

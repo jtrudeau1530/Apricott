@@ -1,0 +1,150 @@
+name = "Splitter 8"
+description = "Sends one stereo input to 8 places (A-H)."
+category = "Processing"
+audio_kind = "lua_processor"
+script = "script.lua"
+channels = 2
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 16
+y = 56
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 48
+y = 56
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "A L"
+type = "output"
+x = 8
+y = 100
+jack_id = 3
+jack_style = 2
+
+[[jacks]]
+label = "A R"
+type = "output"
+x = 24
+y = 100
+jack_id = 4
+jack_style = 2
+
+[[jacks]]
+label = "B L"
+type = "output"
+x = 40
+y = 100
+jack_id = 5
+jack_style = 2
+
+[[jacks]]
+label = "B R"
+type = "output"
+x = 56
+y = 100
+jack_id = 6
+jack_style = 2
+
+[[jacks]]
+label = "C L"
+type = "output"
+x = 8
+y = 136
+jack_id = 7
+jack_style = 2
+
+[[jacks]]
+label = "C R"
+type = "output"
+x = 24
+y = 136
+jack_id = 8
+jack_style = 2
+
+[[jacks]]
+label = "D L"
+type = "output"
+x = 40
+y = 136
+jack_id = 9
+jack_style = 2
+
+[[jacks]]
+label = "D R"
+type = "output"
+x = 56
+y = 136
+jack_id = 10
+jack_style = 2
+
+[[jacks]]
+label = "E L"
+type = "output"
+x = 8
+y = 172
+jack_id = 11
+jack_style = 2
+
+[[jacks]]
+label = "E R"
+type = "output"
+x = 24
+y = 172
+jack_id = 12
+jack_style = 2
+
+[[jacks]]
+label = "F L"
+type = "output"
+x = 40
+y = 172
+jack_id = 13
+jack_style = 2
+
+[[jacks]]
+label = "F R"
+type = "output"
+x = 56
+y = 172
+jack_id = 14
+jack_style = 2
+
+[[jacks]]
+label = "G L"
+type = "output"
+x = 8
+y = 208
+jack_id = 15
+jack_style = 2
+
+[[jacks]]
+label = "G R"
+type = "output"
+x = 24
+y = 208
+jack_id = 16
+jack_style = 2
+
+[[jacks]]
+label = "H L"
+type = "output"
+x = 40
+y = 208
+jack_id = 17
+jack_style = 2
+
+[[jacks]]
+label = "H R"
+type = "output"
+x = 56
+y = 208
+jack_id = 18
+jack_style = 2

@@ -1,0 +1,21 @@
+name = "Apricott Output"
+description = "Every app without its own App Source. Apps see it as the \"Apricott\" output device (the system default)."
+category = "Inputs / Sources"
+audio_kind = "apricott_output"
+channels = 2
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 95
+jack_id = 1
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 95
+jack_id = 2
+jack_style = 2

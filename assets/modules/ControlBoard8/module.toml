@@ -1,0 +1,732 @@
+name = "Control Board 8"
+description = "8 fader columns (slider in dB, mute, profiles 1/2/3, control inputs) summed into a master out."
+category = "Control"
+audio_kind = "control_board"
+channels = 2
+# Base pixels (jack x included). Panel controls follow the jacks: slider
+# between the OUT row and the mute button; mute button above MUTE; profile
+# buttons above the profile inputs.
+width = 944
+height = 528
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 47.1111
+y = 46
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 79.1111
+y = 46
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 47.1111
+y = 82
+jack_id = 3
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 79.1111
+y = 82
+jack_id = 4
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 63.1111
+y = 384
+jack_id = 5
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 39.1111
+y = 440
+jack_id = 6
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 63.1111
+y = 440
+jack_id = 7
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 87.1111
+y = 440
+jack_id = 8
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 63.1111
+y = 484
+jack_id = 9
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 149.333
+y = 46
+jack_id = 11
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 181.333
+y = 46
+jack_id = 12
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 149.333
+y = 82
+jack_id = 13
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 181.333
+y = 82
+jack_id = 14
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 165.333
+y = 384
+jack_id = 15
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 141.333
+y = 440
+jack_id = 16
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 165.333
+y = 440
+jack_id = 17
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 189.333
+y = 440
+jack_id = 18
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 165.333
+y = 484
+jack_id = 19
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 251.556
+y = 46
+jack_id = 21
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 283.556
+y = 46
+jack_id = 22
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 251.556
+y = 82
+jack_id = 23
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 283.556
+y = 82
+jack_id = 24
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 267.556
+y = 384
+jack_id = 25
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 243.556
+y = 440
+jack_id = 26
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 267.556
+y = 440
+jack_id = 27
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 291.556
+y = 440
+jack_id = 28
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 267.556
+y = 484
+jack_id = 29
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 353.778
+y = 46
+jack_id = 31
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 385.778
+y = 46
+jack_id = 32
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 353.778
+y = 82
+jack_id = 33
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 385.778
+y = 82
+jack_id = 34
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 369.778
+y = 384
+jack_id = 35
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 345.778
+y = 440
+jack_id = 36
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 369.778
+y = 440
+jack_id = 37
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 393.778
+y = 440
+jack_id = 38
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 369.778
+y = 484
+jack_id = 39
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 456
+y = 46
+jack_id = 41
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 488
+y = 46
+jack_id = 42
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 456
+y = 82
+jack_id = 43
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 488
+y = 82
+jack_id = 44
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 472
+y = 384
+jack_id = 45
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 448
+y = 440
+jack_id = 46
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 472
+y = 440
+jack_id = 47
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 496
+y = 440
+jack_id = 48
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 472
+y = 484
+jack_id = 49
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 558.222
+y = 46
+jack_id = 51
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 590.222
+y = 46
+jack_id = 52
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 558.222
+y = 82
+jack_id = 53
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 590.222
+y = 82
+jack_id = 54
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 574.222
+y = 384
+jack_id = 55
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 550.222
+y = 440
+jack_id = 56
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 574.222
+y = 440
+jack_id = 57
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 598.222
+y = 440
+jack_id = 58
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 574.222
+y = 484
+jack_id = 59
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 660.444
+y = 46
+jack_id = 61
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 692.444
+y = 46
+jack_id = 62
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 660.444
+y = 82
+jack_id = 63
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 692.444
+y = 82
+jack_id = 64
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 676.444
+y = 384
+jack_id = 65
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 652.444
+y = 440
+jack_id = 66
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 676.444
+y = 440
+jack_id = 67
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 700.444
+y = 440
+jack_id = 68
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 676.444
+y = 484
+jack_id = 69
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 762.667
+y = 46
+jack_id = 71
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 794.667
+y = 46
+jack_id = 72
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 762.667
+y = 82
+jack_id = 73
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 794.667
+y = 82
+jack_id = 74
+jack_style = 2
+
+[[jacks]]
+label = "MUTE"
+type = "input"
+x = 778.667
+y = 384
+jack_id = 75
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "1"
+type = "input"
+x = 754.667
+y = 440
+jack_id = 76
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "2"
+type = "input"
+x = 778.667
+y = 440
+jack_id = 77
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "3"
+type = "input"
+x = 802.667
+y = 440
+jack_id = 78
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 778.667
+y = 484
+jack_id = 79
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 864.889
+y = 82
+jack_id = 93
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 896.889
+y = 82
+jack_id = 94
+jack_style = 2
+
+[[jacks]]
+label = "COMP"
+type = "input"
+x = 880.889
+y = 484
+jack_id = 99
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 89.1111
+y = 484
+jack_id = 100
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 191.333
+y = 484
+jack_id = 101
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 293.556
+y = 484
+jack_id = 102
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 395.778
+y = 484
+jack_id = 103
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 498
+y = 484
+jack_id = 104
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 600.222
+y = 484
+jack_id = 105
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 702.444
+y = 484
+jack_id = 106
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 804.667
+y = 484
+jack_id = 107
+jack_style = 2
+signal = "data"
+
+[[jacks]]
+label = "DATA"
+type = "output"
+x = 906.889
+y = 484
+jack_id = 109
+jack_style = 2
+signal = "data"

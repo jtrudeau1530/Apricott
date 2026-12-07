@@ -1,0 +1,309 @@
+//! Stream Deck + <-> the rack: deck input acts on the page shown, and the deck shows that page.
+
+use apricott_common::data;
+use apricott_common::deck::{self, DeckCfg, KeyMode, PageCfg};
+use apricott_common::module::AudioKind;
+use apricott_common::control;
+
+use crate::control::ControlEngine;
+use crate::service_state::ServiceState;
+use crate::streamdeck::{DeckEvent, DeckView, KeyView, SectionView};
+
+/// Stream Deck + modules: (uid, settings).
+pub fn deck_modules(state: &ServiceState) -> Vec<(u64, DeckCfg)> {
+    let mut v: Vec<(u64, [i32; 2], DeckCfg)> = state
+        .modules
+        .values()
+        .filter(|m| m.audio_kind == AudioKind::StreamDeck)
+        .map(|m| (m.uid, m.pos, DeckCfg::parse(&m.device_name)))
+        .collect();
+    v.sort_by_key(|(_, p, _)| (p[1], p[0]));
+    v.into_iter().map(|(u, _, c)| (u, c)).collect()
+}
+
+/// Pages wired (DECK input) to the Stream Deck + module `deck_uid`.
+pub fn pages_of(state: &ServiceState, deck_uid: u64) -> Vec<(u64, [i32; 2])> {
+    state
+        .modules
+        .values()
+        .filter(|m| m.audio_kind == AudioKind::DeckPage)
+        .filter(|m| {
+            let Some(j) = m.jacks.iter().find(|j| j.jack_id_num == deck::DECK_IN) else { return false };
+            state
+                .cables
+                .values()
+                .find(|c| c.to_jack == j.id)
+                .and_then(|c| state.jacks.get(c.from_jack))
+                .and_then(|f| state.modules.get(f.module_id))
+                .is_some_and(|src| src.uid == deck_uid)
+        })
+        .map(|m| (m.uid, m.pos))
+        .collect()
+}
+
+// A Stream Deck + module, its settings and the page it shows.
+fn deck_and_page(state: &ServiceState, deck_uid: u64) -> Option<(u64, DeckCfg, Option<u64>)> {
+    let cfg = deck_modules(state).into_iter().find(|(u, _)| *u == deck_uid)?.1;
+    let page = deck::current_page(cfg.page, &pages_of(state, deck_uid));
+    Some((deck_uid, cfg, page))
+}
+
+fn page_cfg(state: &ServiceState, uid: u64) -> Option<PageCfg> {
+    state.module_by_uid(uid).and_then(|id| state.modules.get(id)).map(|m| PageCfg::parse(&m.device_name))
+}
+
+/// Input from the deck with this serial.
+pub fn handle(state: &mut ServiceState, ctl: &mut ControlEngine, serial: &str, ev: DeckEvent) {
+    let Some(deck_uid) = deck_modules(state).into_iter().find(|(_, c)| c.serial == serial).map(|(u, _)| u) else { return };
+    let Some((deck_uid, mut dcfg, Some(page))) = deck_and_page(state, deck_uid) else { return };
+    let Some(mut p) = page_cfg(state, page) else { return };
+    let orig = p.clone();
+    match ev {
+        DeckEvent::KeyDown(k) if (k as usize) < deck::KEYS => {
+            let n = deck::KEY_OUT + k;
+            let key = &mut p.keys[k as usize];
+            match key.mode {
+                KeyMode::Push => {
+                    ctl.deck_held.insert((page, n));
+                }
+                KeyMode::Toggle => key.on = !key.on,
+                KeyMode::Page => {
+                    ctl.deck_held.insert((page, n));
+                    if key.target != 0 && pages_of(state, deck_uid).iter().any(|(u, _)| *u == key.target) {
+                        dcfg.page = key.target;
+                        state.set_module_state(deck_uid, dcfg.to_json());
+                    }
+                }
+            }
+        }
+        DeckEvent::KeyUp(k) => {
+            // released on whatever page it was pressed on
+            let n = deck::KEY_OUT + k;
+            ctl.deck_held.retain(|(_, j)| *j != n);
+        }
+        DeckEvent::DialTurn(d, n) if (d as usize) < deck::DIALS => p.dials[d as usize].turn(n as i32),
+        DeckEvent::DialDown(d) if (d as usize) < deck::DIALS => {
+            ctl.deck_held.insert((page, deck::PRESS_OUT + d));
+            let dial = &mut p.dials[d as usize];
+            if dial.press_toggle {
+                dial.press_on = !dial.press_on;
+            }
+            if p.dials[d as usize].reset_on_press {
+                p.dials[d as usize].value = 0.0;
+            }
+        }
+        DeckEvent::DialUp(d) => {
+            let n = deck::PRESS_OUT + d;
+            ctl.deck_held.retain(|(_, j)| *j != n);
+        }
+        // a tap on a two-view section switches its view
+        DeckEvent::StripTap(i) if (i as usize) < deck::DIALS && p.strip[i as usize].two => {
+            let st = &mut p.strip[i as usize];
+            st.view = 1 - st.view.min(1);
+        }
+        _ => {}
+    }
+    if p != orig {
+        state.set_module_state(page, p.to_json());
+    }
+}
+
+// Properties of whatever is wired into a page's input jack `num`: a module's
+// DATA port or a board column's own output.
+fn wired_props(state: &ServiceState, page: u64, num: u8) -> Option<Vec<data::Prop>> {
+    let to = state.jack_at((page, num))?;
+    let from = state.cables.values().find(|c| c.to_jack == to)?.from_jack;
+    let src = state.jacks.get(from).and_then(|j| state.modules.get(j.module_id))?;
+    let jack = src.jacks.iter().find(|j| j.id == from)?.jack_id_num;
+    Some(crate::dataprops::props(state, src.uid, jack))
+}
+
+/// What the deck of Stream Deck + module `deck_uid` shows.
+pub fn view(state: &ServiceState, ctl: &ControlEngine, deck_uid: u64) -> DeckView {
+    let blank = |msg: &str| DeckView {
+        keys: vec![KeyView::default(); deck::KEYS],
+        strip: vec![
+            SectionView { title: "APRICOTT".into(), value: msg.into(), level: None, on: None, marker: None, view: None },
+            SectionView::default(),
+            SectionView::default(),
+            SectionView::default(),
+        ],
+        brightness: 40,
+    };
+    let Some((_, dcfg, page)) = deck_and_page(state, deck_uid) else { return blank("No deck module") };
+    let Some(page) = page else { return DeckView { brightness: dcfg.brightness, ..blank("Wire a page") } };
+    let Some(p) = page_cfg(state, page) else { return blank("") };
+    let keys = p
+        .keys
+        .iter()
+        .enumerate()
+        .map(|(i, k)| {
+            let held = ctl.deck_held.contains(&(page, deck::KEY_OUT + i as u8));
+            let target_name = || page_cfg(state, k.target).map(|t| t.name).unwrap_or_default();
+            let label = if !k.label.is_empty() {
+                k.label.clone()
+            } else if k.mode == KeyMode::Page {
+                target_name()
+            } else {
+                String::new()
+            };
+            KeyView {
+                label,
+                on: if k.mode == KeyMode::Toggle { k.on } else { held },
+                page: k.mode == KeyMode::Page,
+                current: false,
+            }
+        })
+        .collect();
+    let strip = (0..deck::DIALS)
+        .map(|i| {
+            let d = &p.dials[i];
+            match wired_props(state, page, deck::STRIP_IN + i as u8) {
+                Some(props) => {
+                    let want = p.strip[i].shown();
+                    match props.iter().find(|x| x.id == want).or_else(|| props.first()) {
+                        Some(x) => SectionView {
+                            title: if p.strip[i].tag || x.short.is_empty() { x.label.clone() } else { x.short.clone() },
+                            value: x.value.clone(),
+                            level: x.level,
+                            on: x.on,
+                            marker: x.marker,
+                            view: p.strip[i].two.then_some(p.strip[i].view.min(1)),
+                        },
+                        None => SectionView::default(),
+                    }
+                }
+                None => SectionView {
+                    title: if d.label.is_empty() { format!("DIAL {}", i + 1) } else { d.label.clone() },
+                    value: control::value_text(d.value),
+                    level: Some(control::composite_to_pos(d.value)),
+                    on: None,
+                    marker: None,
+                    view: None,
+                },
+            }
+        })
+        .collect();
+    DeckView { keys, strip, brightness: dcfg.brightness }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use apricott_common::module::new_uid;
+
+    fn setup() -> (ServiceState, ControlEngine) {
+        crate::registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        (ServiceState::new(), ControlEngine::default())
+    }
+
+    fn add(s: &mut ServiceState, ty: &str, x: i32, y: i32) -> u64 {
+        let uid = new_uid();
+        s.add_module_placed(ty, uid, [x, y]).unwrap_or_else(|e| panic!("{ty}: {e}"));
+        uid
+    }
+
+    fn cable(s: &mut ServiceState, from: (u64, u8), to: (u64, u8)) -> bool {
+        let (f, t) = (s.jack_at(from).unwrap(), s.jack_at(to).unwrap());
+        s.connect(f, t, 0).is_some()
+    }
+
+    fn cfg(s: &ServiceState, uid: u64) -> String {
+        s.modules[s.module_by_uid(uid).unwrap()].device_name.clone()
+    }
+
+    #[test]
+    fn deck_keys_dials_pages_and_strip() {
+        let (mut s, mut e) = setup();
+        let dk = add(&mut s, "Stream Deck +", 0, 0);
+        s.set_module_state(dk, DeckCfg { serial: "SER1".into(), page: 0, brightness: 50 }.to_json());
+        let p1 = add(&mut s, "Stream Deck Page", 160, 0);
+        let p2 = add(&mut s, "Stream Deck Page", 480, 0);
+        let p3 = add(&mut s, "Stream Deck Page", 800, 0); // not wired: on no deck
+        assert!(cable(&mut s, (dk, deck::DECK_OUT), (p1, deck::DECK_IN)));
+        assert!(cable(&mut s, (dk, deck::DECK_OUT + 1), (p2, deck::DECK_IN)));
+        assert_eq!(pages_of(&s, dk).len(), 2);
+        let _ = p3;
+        let board = add(&mut s, "Control Board 2", 0, 400);
+        // data cable: board DATA -> strip section 1; control: dial 1 -> CH 1 COMP; key 2 -> CH 2 MUTE
+        assert!(cable(&mut s, (board, control::DATA_JACK), (p1, deck::STRIP_IN)));
+        assert!(!cable(&mut s, (board, control::DATA_JACK), (board, 9)), "data never into control");
+        assert!(cable(&mut s, (p1, deck::DIAL_OUT), (board, control::board_jack(0, control::ROLE_COMP))));
+        assert!(cable(&mut s, (p1, deck::KEY_OUT + 1), (board, control::board_jack(1, control::ROLE_MUTE))));
+        let mut c1 = PageCfg::parse("");
+        c1.name = "MIXER".into();
+        c1.keys[1] = deck::KeyCfg { label: "Mute 2".into(), mode: KeyMode::Toggle, target: 0, on: false };
+        c1.keys[7] = deck::KeyCfg { label: String::new(), mode: KeyMode::Page, target: p2, on: false };
+        c1.strip[0].prop = "c0.level".into();
+        s.set_module_state(p1, c1.to_json());
+        let mut c2 = PageCfg::parse("");
+        c2.name = "GAME".into();
+        s.set_module_state(p2, c2.to_json());
+        e.tick(&mut s);
+
+        // the first page is shown; strip 1 shows CH 1 level, strip 2 dial 2
+        let v = view(&s, &e, dk);
+        assert_eq!(v.strip[0].title, "CH 1 slider level");
+        // two views: a tap on section 1 switches CH 1 slider level <-> mute
+        let mut c1v = PageCfg::parse(&cfg(&s, p1));
+        c1v.strip[0].two = true;
+        c1v.strip[0].prop2 = "c0.mute".into();
+        s.set_module_state(p1, c1v.to_json());
+        handle(&mut s, &mut e, "SER1", DeckEvent::StripTap(0));
+        assert_eq!(view(&s, &e, dk).strip[0].title, "CH 1 mute");
+        assert_eq!(view(&s, &e, dk).strip[0].view, Some(1));
+        handle(&mut s, &mut e, "SER1", DeckEvent::StripTap(0));
+        assert_eq!(view(&s, &e, dk).strip[0].title, "CH 1 slider level");
+        let mut c1v = PageCfg::parse(&cfg(&s, p1));
+        c1v.strip[0].two = false;
+        s.set_module_state(p1, c1v.to_json());
+        // info tag off: just the name
+        let mut c1t = PageCfg::parse(&cfg(&s, p1));
+        c1t.strip[0].tag = false;
+        s.set_module_state(p1, c1t.to_json());
+        assert_eq!(view(&s, &e, dk).strip[0].title, "CH 1");
+        c1t.strip[0].tag = true;
+        s.set_module_state(p1, c1t.to_json());
+        assert_eq!(v.strip[0].value, "0.0 dB");
+        assert_eq!(v.strip[1].title, "DIAL 2");
+        assert_eq!(v.keys[7].label, "GAME");
+        // dial 1 up 4 detents (0.05 each): CH 1 slider follows (absolute)
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialTurn(0, 4));
+        e.tick(&mut s);
+        let b = control::BoardState::parse(&cfg(&s, board), 2);
+        assert!((b.columns[0].cur().level - control::composite_to_pos(0.2)).abs() < 1e-4);
+        assert_ne!(view(&s, &e, dk).strip[0].value, "0.0 dB");
+        // dial press resets it
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialDown(0));
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialUp(0));
+        // press in toggle mode: P stays on after release, off on the next press
+        let mut ct = PageCfg::parse(&cfg(&s, p1));
+        ct.dials[1].press_toggle = true;
+        s.set_module_state(p1, ct.to_json());
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialDown(1));
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialUp(1));
+        assert!(PageCfg::parse(&cfg(&s, p1)).dials[1].press_on);
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialDown(1));
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialUp(1));
+        assert!(!PageCfg::parse(&cfg(&s, p1)).dials[1].press_on);
+        e.tick(&mut s);
+        assert_eq!(control::BoardState::parse(&cfg(&s, board), 2).columns[0].cur().level, 0.5);
+        // key 2 toggles CH 2 mute
+        handle(&mut s, &mut e, "SER1", DeckEvent::KeyDown(1));
+        handle(&mut s, &mut e, "SER1", DeckEvent::KeyUp(1));
+        e.tick(&mut s);
+        assert!(control::BoardState::parse(&cfg(&s, board), 2).columns[1].cur().mute);
+        assert!(view(&s, &e, dk).keys[1].on);
+        // key 8 jumps to GAME; dial turns now go to GAME's dial
+        handle(&mut s, &mut e, "SER1", DeckEvent::KeyDown(7));
+        handle(&mut s, &mut e, "SER1", DeckEvent::KeyUp(7));
+        handle(&mut s, &mut e, "SER1", DeckEvent::DialTurn(0, 2));
+        assert_eq!(PageCfg::parse(&cfg(&s, p2)).dials[0].value, 0.1);
+        assert_eq!(PageCfg::parse(&cfg(&s, p1)).dials[0].value, 0.0);
+        assert_eq!(view(&s, &e, dk).strip[0].title, "DIAL 1");
+        // another deck's input does nothing here
+        handle(&mut s, &mut e, "OTHER", DeckEvent::DialTurn(0, 5));
+        assert_eq!(PageCfg::parse(&cfg(&s, p2)).dials[0].value, 0.1);
+    }
+}

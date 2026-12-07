@@ -1,0 +1,38 @@
+name = "Amplifier"
+description = "Changes the volume of a stereo signal. (The gain knob takes effect when processing modules arrive.)"
+category = "Processing"
+audio_kind = "lua_processor"
+script = "script.lua"
+channels = 2
+
+[[jacks]]
+label = "L IN"
+type = "input"
+x = 16
+y = 80
+jack_id = 1
+jack_style = 1
+
+[[jacks]]
+label = "R IN"
+type = "input"
+x = 48
+y = 80
+jack_id = 2
+jack_style = 1
+
+[[jacks]]
+label = "L OUT"
+type = "output"
+x = 16
+y = 200
+jack_id = 3
+jack_style = 2
+
+[[jacks]]
+label = "R OUT"
+type = "output"
+x = 48
+y = 200
+jack_id = 4
+jack_style = 2
