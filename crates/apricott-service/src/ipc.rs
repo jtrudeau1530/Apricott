@@ -112,12 +112,14 @@ impl IpcServer {
                     let offline = ServerMessage::OfflineModules { uids: state.offline.clone() };
                     let switches = state.switch_states_msg();
                     let decks = ServerMessage::DeckList { decks: state.deck_list.clone() };
+                    let ports = ServerMessage::InputPorts { devices: state.input_ports.clone() };
                     if let Err(e) = wire::write_message(&mut client.stream, &full_state)
                         .and_then(|_| wire::write_message(&mut client.stream, &apps))
                         .and_then(|_| wire::write_message(&mut client.stream, &notices))
                         .and_then(|_| wire::write_message(&mut client.stream, &offline))
                         .and_then(|_| wire::write_message(&mut client.stream, &switches))
                         .and_then(|_| wire::write_message(&mut client.stream, &decks))
+                        .and_then(|_| wire::write_message(&mut client.stream, &ports))
                     {
                         log::warn!("Failed to send full state to new client: {e}");
                         continue;
@@ -207,7 +209,7 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
         | ClientMessage::ConnectAt { .. }
         | ClientMessage::DisconnectAt { .. }
         | ClientMessage::SetCableColor { .. } => state.checkpoint(None),
-        ClientMessage::SetDeviceAt { uid, .. } => state.checkpoint(Some(*uid)),
+        ClientMessage::SetDeviceAt { uid, .. } | ClientMessage::SetDevicePort { uid, .. } => state.checkpoint(Some(*uid)),
         ClientMessage::SetDecor { .. } => state.checkpoint(Some(0)),
         _ => {}
     }
@@ -397,6 +399,10 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
                 state.set_device_name(id, device_name);
             }
             None => resync(state, format!("Set device failed: no module {uid}")),
+        },
+        ClientMessage::SetDevicePort { uid, port } => match state.module_by_uid(uid) {
+            Some(id) => state.set_device_port(id, port),
+            None => resync(state, format!("Set port failed: no module {uid}")),
         },
     }
 }

@@ -233,6 +233,29 @@ impl Walk<'_> {
     }
 }
 
+// Ports chosen on Hardware Inputs, by device. Two modules on one card can't
+// both have their way: the top one wins, the other gets a notice.
+fn input_ports(modules: &SlotMap<ModuleId, ModuleInstance>, notices: &mut BTreeSet<String>) -> BTreeMap<String, String> {
+    let mut mods: Vec<&ModuleInstance> = modules
+        .values()
+        .filter(|m| m.audio_kind == AudioKind::HardwareInput && !m.device_port.is_empty() && device_of(m) != "default")
+        .collect();
+    mods.sort_by_key(|m| (m.pos[1], m.pos[0], m.uid));
+    let mut ports: BTreeMap<String, String> = BTreeMap::new();
+    for m in mods {
+        match ports.get(device_of(m)) {
+            Some(p) if *p != m.device_port => {
+                notices.insert("Hardware Input: two modules pick different ports on one card, the top one is used".into());
+            }
+            Some(_) => {}
+            None => {
+                ports.insert(device_of(m).to_string(), m.device_port.clone());
+            }
+        }
+    }
+    ports
+}
+
 pub fn build_patch(
     modules: &SlotMap<ModuleId, ModuleInstance>,
     cables: &SlotMap<CableId, Cable>,
@@ -388,12 +411,14 @@ pub fn build_patch(
             })
         }))
         .collect();
+    let input_ports = input_ports(modules, &mut notices);
     let patch = Patch {
         virtual_devices,
         default_output: Some(VIRTUAL_OUTPUT.into()),
         default_input: Some(VIRTUAL_INPUT.into()),
         app: rules.into_values().collect(),
         wire: wires.into_iter().collect(),
+        input_ports,
     };
     (patch, notices.into_iter().collect())
 }
@@ -439,6 +464,7 @@ mod tests {
                 stream_id: None,
                 device_name: device.into(),
                 device_label: String::new(),
+                device_port: String::new(),
                 uid: 0,
                 pos: [0, 0],
                 size: apricott_common::module::default_size(),
@@ -793,5 +819,28 @@ mod tests {
         assert!(p.wire.is_empty());
         assert_eq!(p.app[0].outputs, Some(vec![])); // placed but leads nowhere -> silent
         assert!(n.iter().any(|l| l.contains("Mystery")));
+    }
+
+    #[test]
+    fn hardware_input_ports() {
+        let mut r = Rack::new();
+        let a = r.hw_in("alsa_input.card");
+        let b = r.hw_in("alsa_input.card");
+        let c = r.hw_in("default");
+        let d = r.hw_in("alsa_input.other");
+        for (m, port, pos) in [(a, "analog-input-linein", [0, 0]), (b, "analog-input-mic", [0, 300]), (c, "analog-input-mic", [0, 600]), (d, "", [0, 900])] {
+            r.modules[m].device_port = port.into();
+            r.modules[m].pos = pos;
+        }
+        let (p, n) = r.build();
+        // the top one wins, "default" has no card, empty means leave it
+        assert_eq!(p.input_ports.len(), 1);
+        assert_eq!(p.input_ports.get("alsa_input.card").map(String::as_str), Some("analog-input-linein"));
+        assert!(n.iter().any(|l| l.contains("different ports")));
+
+        r.modules[b].device_port = "analog-input-linein".into();
+        let (p, n) = r.build();
+        assert_eq!(p.input_ports.len(), 1);
+        assert!(!n.iter().any(|l| l.contains("different ports")));
     }
 }

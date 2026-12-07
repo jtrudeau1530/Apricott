@@ -116,6 +116,9 @@ impl ApricottApp {
             ServerMessage::AppList { apps } => {
                 self.state.app_list = apps;
             }
+            ServerMessage::InputPorts { devices } => {
+                self.state.input_ports = devices;
+            }
             ServerMessage::SwitchStates { on } => {
                 self.state.switches_on = on.into_iter().collect();
             }

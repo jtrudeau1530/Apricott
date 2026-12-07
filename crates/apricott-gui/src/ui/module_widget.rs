@@ -157,6 +157,18 @@ fn draw_device_selector(
         .map(|(_, desc)| desc.clone())
         .unwrap_or_else(|| current_device.clone());
     let devices_clone: Vec<(String, String)> = devices.clone();
+    // the card's ports (Microphone, Line In...), "" = Automatic
+    let chosen_port = state.modules.get(module_id).map(|m| m.device_port.clone()).unwrap_or_default();
+    let card = if audio_kind == AudioKind::HardwareInput { state.input_ports.iter().find(|d| d.device == current_device) } else { None };
+    let active_port = card.and_then(|d| d.active.clone());
+    let mut ports: Vec<apricott_common::ipc::PortInfo> = card.map(|d| d.ports.clone()).unwrap_or_default();
+    // a saved port stays listed while its card is away, so it can go back to Automatic
+    if !chosen_port.is_empty() && !ports.iter().any(|p| p.name == chosen_port) {
+        ports.push(apricott_common::ipc::PortInfo { name: chosen_port.clone(), description: format!("{chosen_port} (not available)"), available: None });
+    }
+    if ports.len() < 2 && chosen_port.is_empty() {
+        ports.clear();
+    }
 
     // click the LCD to open the list
     let lcd = super::lcd::lcd_rect(slot_rect);
@@ -171,6 +183,7 @@ fn draw_device_selector(
         ui.memory_mut(|m| m.toggle_popup(popup_id));
     }
     let mut new_device: Option<String> = None;
+    let mut new_port: Option<String> = None;
     egui::popup_below_widget(ui, popup_id, &response, egui::PopupCloseBehavior::CloseOnClick, |ui| {
         ui.set_min_width(220.0);
         for (device_name, description) in &devices_clone {
@@ -178,7 +191,36 @@ fn draw_device_selector(
                 new_device = Some(device_name.clone());
             }
         }
+        if !ports.is_empty() {
+            ui.separator();
+            ui.label("Port:");
+            if ui.selectable_label(chosen_port.is_empty(), "Automatic").clicked() {
+                new_port = Some(String::new());
+            }
+            for p in &ports {
+                let mut text = p.description.clone();
+                if p.available == Some(false) {
+                    text.push_str(" (unplugged)");
+                }
+                // the card's real port, when it isn't the one chosen
+                if active_port.as_deref() == Some(p.name.as_str()) && p.name != chosen_port {
+                    text.push_str(" (in use)");
+                }
+                if ui.selectable_label(p.name == chosen_port, text).clicked() {
+                    new_port = Some(p.name.clone());
+                }
+            }
+        }
     });
+
+    if let Some(port) = new_port.filter(|p| *p != chosen_port) {
+        if let Some(module) = state.modules.get_mut(module_id) {
+            module.device_port = port.clone();
+        }
+        if let Some(uid) = state.modules.get(module_id).map(|m| m.uid) {
+            state.send_ipc_cmd(apricott_common::ipc::ClientMessage::SetDevicePort { uid, port });
+        }
+    }
 
     if let Some(new_device) = new_device.filter(|d| *d != current_device) {
         // keep the app's name for when it's closed
@@ -189,6 +231,8 @@ fn draw_device_selector(
         if let Some(module) = state.modules.get_mut(module_id) {
             module.device_name = new_device.clone();
             module.device_label = label.clone();
+            // a port belongs to its card
+            module.device_port.clear();
         }
         if let Some(uid) = state.modules.get(module_id).map(|m| m.uid) {
             state.send_ipc_cmd(apricott_common::ipc::ClientMessage::SetDeviceAt { uid, device_name: new_device, device_label: label });

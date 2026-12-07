@@ -32,6 +32,9 @@ pub struct ProfileModule {
     /// Friendly name of the chosen app, shown while it is closed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_label: Option<String>,
+    /// Port chosen on the card (Hardware Input).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_port: Option<String>,
     /// Permanent id and canvas position. Older profiles have only slot_index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uid: Option<u64>,
@@ -314,6 +317,26 @@ impl Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn module_port_round_trips() {
+        let m = ProfileModule {
+            type_name: "Hardware Input".into(),
+            slot_index: 0,
+            device_name: Some("alsa_input.card".into()),
+            device_label: None,
+            device_port: Some("analog-input-linein".into()),
+            uid: Some(7),
+            pos: Some([0, 0]),
+        };
+        let text = toml::to_string(&m).unwrap();
+        assert!(text.contains("device_port = \"analog-input-linein\""));
+        let back: ProfileModule = toml::from_str(&text).unwrap();
+        assert_eq!(back.device_port.as_deref(), Some("analog-input-linein"));
+        // racks saved before ports load with none
+        let old: ProfileModule = toml::from_str("type_name = \"Hardware Input\"\nslot_index = 0\ndevice_name = \"alsa_input.card\"\n").unwrap();
+        assert_eq!(old.device_port, None);
+    }
 
     #[test]
     fn legacy_racks_are_copied_once() {

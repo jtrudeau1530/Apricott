@@ -262,6 +262,18 @@ fn main() {
                             capture: state.alsa_capture_devices.clone(),
                         });
                     }
+                    Event::InputPorts(map) => {
+                        use apricott_common::ipc::{DevicePorts, PortInfo};
+                        state.input_ports = map
+                            .into_iter()
+                            .map(|(device, p)| DevicePorts {
+                                device,
+                                ports: p.ports.into_iter().map(|c| PortInfo { name: c.name, description: c.description, available: c.available }).collect(),
+                                active: p.active,
+                            })
+                            .collect();
+                        state.pending_events.push(ServerMessage::InputPorts { devices: state.input_ports.clone() });
+                    }
                     Event::Apps(apps) => {
                         state.apps = apps.into_iter().map(|a| (a.matcher, a.label)).collect();
                         state.pending_events.push(ServerMessage::AppList { apps: state.apps.clone() });

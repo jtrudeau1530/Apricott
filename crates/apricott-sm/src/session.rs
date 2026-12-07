@@ -4,6 +4,7 @@
 use crate::graph::{Graph, Link, Node, Port, Props};
 use crate::patch::{self, Patch, Plan};
 use crate::portconfig;
+use crate::routes::{self, CardRoutes, NodePorts};
 use pipewire as pw;
 use pw::types::ObjectType;
 use std::cell::{Cell, RefCell};
@@ -84,6 +85,8 @@ pub enum Event {
     DeviceStates(BTreeMap<String, DeviceState>),
     /// Peak levels (linear, 0..1+) since the last report, by metered node.
     Levels(BTreeMap<String, f32>),
+    /// Capture devices' ports (by node.name), when changed. Only cards with ports.
+    InputPorts(BTreeMap<String, NodePorts>),
 }
 
 // a passive capture stream linked straight to the metered node
@@ -144,6 +147,24 @@ struct State {
     // device volume/mute/format seen in their params
     dev_state: BTreeMap<String, DeviceState>,
     last_dev_state: BTreeMap<String, DeviceState>,
+    // bound card devices and the ports (routes) each reports, by global id
+    cards: BTreeMap<u32, (pw::device::Device, pw::device::DeviceListener)>,
+    routes: BTreeMap<u32, CardRoutes>,
+    last_ports: Option<BTreeMap<String, NodePorts>>,
+    // port changes we sent: (card, device) -> what, when, how many times
+    route_sent: BTreeMap<(u32, i32), PortSend>,
+    // port last chosen per device node, to tell a new choice from a held one
+    // None until the first patch: ports chosen before we started are held, not forced
+    ports_chosen: Option<BTreeMap<String, String>>,
+    // when each card's active ports were last read back
+    ports_checked: BTreeMap<u32, Instant>,
+}
+
+struct PortSend {
+    port: String,
+    at: Instant,
+    tries: u8,
+    available: Option<bool>,
 }
 
 /// Run a session until PipeWire goes away, the --expect-core check fails or
@@ -195,6 +216,12 @@ pub fn run(
         peaks: Rc::new(RefCell::new(BTreeMap::new())),
         dev_state: BTreeMap::new(),
         last_dev_state: BTreeMap::new(),
+        cards: BTreeMap::new(),
+        routes: BTreeMap::new(),
+        last_ports: None,
+        route_sent: BTreeMap::new(),
+        ports_chosen: None,
+        ports_checked: BTreeMap::new(),
     }));
 
     // ---- registry: mirror nodes, ports and links ----
@@ -284,6 +311,32 @@ pub fn run(
                             Err(e) => log::warn!("could not bind node {}: {e}", global.id),
                         }
                     }
+                    ObjectType::Device if get("media.class").as_deref() == Some("Audio/Device") => {
+                        // cards: their ports (routes) and active profile
+                        match reg.bind::<pw::device::Device, _>(global) {
+                            Ok(proxy) => {
+                                let st_param = st_add.clone();
+                                let id = global.id;
+                                let listener = proxy
+                                    .add_listener_local()
+                                    .param(move |_seq, kind, index, _next, pod| {
+                                        guard("card param", || {
+                                            if let Some(pod) = pod {
+                                                card_param(&st_param, id, kind, index, pod);
+                                            }
+                                        })
+                                    })
+                                    .register();
+                                proxy.subscribe_params(&[
+                                    pw::spa::param::ParamType::EnumRoute,
+                                    pw::spa::param::ParamType::Route,
+                                    pw::spa::param::ParamType::Profile,
+                                ]);
+                                s.cards.insert(id, (proxy, listener));
+                            }
+                            Err(e) => log::warn!("could not bind device {}: {e}", global.id),
+                        }
+                    }
                     ObjectType::Metadata if get("metadata.name").as_deref() == Some("default") => {
                         match reg.bind::<pw::metadata::Metadata, _>(global) {
                             Ok(meta) => {
@@ -344,6 +397,11 @@ pub fn run(
                 let live = s.synced && s.print;
                 s.bound.remove(&id);
                 s.configured.remove(&id);
+                if s.cards.remove(&id).is_some() {
+                    s.routes.remove(&id);
+                    s.route_sent.retain(|(card, _), _| *card != id);
+                    s.ports_checked.remove(&id);
+                }
                 if let Some(n) = s.graph.nodes.remove(&id) {
                     if live {
                         println!("- node    {}", n.label());
@@ -461,6 +519,9 @@ pub fn run(
             let Some(patch) = patch_ref.as_ref() else { return };
             // give up on link requests that never showed up, so they get retried
             s.pending.retain(|_, (_, t)| t.elapsed() < Duration::from_secs(2));
+            if mode == Mode::Enforce && s.synced {
+                check_ports(&mut s);
+            }
             if !s.synced || !s.dirty {
                 return;
             }
@@ -487,10 +548,16 @@ pub fn run(
             match mode {
                 Mode::Show => {}
                 Mode::DryRun => {
+                    let ports = input_ports(&s);
+                    let port_changes: Vec<(&String, &String)> = patch
+                        .input_ports
+                        .iter()
+                        .filter(|(node, port)| ports.get(*node).is_some_and(|p| p.active.as_deref() != Some(port.as_str())))
+                        .collect();
                     // only reprint when the plan changes
                     let text = format!(
-                        "{:?}{:?}{:?}{:?}{:?}{:?}",
-                        plan.create, plan.remove, plan.skipped, s.meta_default_sink, s.meta_default_source, s.move_requests
+                        "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                        plan.create, plan.remove, plan.skipped, s.meta_default_sink, s.meta_default_source, s.move_requests, port_changes
                     );
                     if text != s.last_plan_text {
                         s.last_plan_text = text;
@@ -506,6 +573,9 @@ pub fn run(
                         }
                         for (id, t) in &s.move_requests {
                             println!("WOULD REJECT  move request {} -> {t}", s.graph.label(*id));
+                        }
+                        for (node, port) in &port_changes {
+                            println!("WOULD SET     port {node}: {port}");
                         }
                     }
                     if !watch {
@@ -540,6 +610,7 @@ pub fn run(
                     }
                     ensure_meters(&mut s, &core_tick);
                     enforce_metadata(&mut s, patch);
+                    enforce_ports(&mut s, patch);
                     // one log line per node pair, not per port
                     let mut linked: BTreeSet<(u32, u32)> = BTreeSet::new();
                     for (o, i) in &plan.create {
@@ -740,6 +811,11 @@ fn report(s: &mut State, ev: &std::sync::mpsc::Sender<Event>) {
         s.last_devices = devices.clone();
         let (playback, capture) = devices.unwrap();
         let _ = ev.send(Event::Devices { playback, capture });
+    }
+    let ports = input_ports(s);
+    if s.last_ports.as_ref() != Some(&ports) {
+        s.last_ports = Some(ports.clone());
+        let _ = ev.send(Event::InputPorts(ports));
     }
     let mut apps: BTreeMap<String, AppInfo> = BTreeMap::new();
     for n in s.graph.nodes.values().filter(|n| patch::is_managed(n)) {
@@ -961,6 +1037,152 @@ fn device_param(st: &Rc<RefCell<State>>, id: u32, kind: pw::spa::param::ParamTyp
                 _ => {}
             }
         }
+    }
+}
+
+// ---- card ports ----
+
+// a card's EnumRoute / Route / Profile param. a subscribed param list is sent again
+// in full whenever it changes, starting at index 0
+fn card_param(st: &Rc<RefCell<State>>, id: u32, kind: pw::spa::param::ParamType, index: u32, pod: &pw::spa::pod::Pod) {
+    use pw::spa::param::ParamType;
+    let pod = pod.as_bytes();
+    let mut st = st.borrow_mut();
+    let s = &mut *st;
+    let card = s.routes.entry(id).or_default();
+    match kind {
+        ParamType::EnumRoute => {
+            if index == 0 {
+                card.all.clear();
+            }
+            if let Some(r) = routes::parse_route(pod) {
+                card.all.insert(r.index, r);
+            }
+        }
+        // read back every 2 s: only a real change counts
+        ParamType::Route => {
+            let Some(r) = routes::parse_route(pod) else { return };
+            let Some(dev) = r.device else { return };
+            if card.active.get(&dev) == Some(&r) {
+                return;
+            }
+            card.active.insert(dev, r);
+        }
+        // routes of other profiles stay listed but are filtered out (CardRoutes::for_node)
+        ParamType::Profile => {
+            let p = routes::parse_profile_index(pod);
+            // the new profile's active ports are read in again
+            if card.profile.is_some() && p != card.profile {
+                card.active.clear();
+                s.ports_checked.remove(&id);
+            }
+            card.profile = p;
+        }
+        _ => return,
+    }
+    s.dirty = true;
+}
+
+// the card global id and card.profile.device of a device node
+fn card_of(n: &Node) -> Option<(u32, i32)> {
+    let card = n.get("device.id")?.parse().ok()?;
+    let dev = n.get("card.profile.device")?.parse().ok()?;
+    Some((card, dev))
+}
+
+// capture devices with a choice of port, by the name a patch uses (a WirePlumber
+// "name.2" goes by "name" while it's the one node_by_name finds)
+fn input_ports(s: &State) -> BTreeMap<String, NodePorts> {
+    s.graph
+        .nodes
+        .values()
+        .filter(|n| n.is_source() && !n.is_apricott_virtual())
+        .filter_map(|n| {
+            let (card, dev) = card_of(n)?;
+            let ports = s.routes.get(&card)?.for_node(dev, true);
+            if ports.ports.len() < 2 {
+                return None;
+            }
+            let name = n
+                .name()
+                .rsplit_once('.')
+                .filter(|(base, d)| d.bytes().all(|b| b.is_ascii_digit()) && s.graph.node_by_name(base).map(|b| b.id) == Some(n.id))
+                .map_or(n.name(), |(base, _)| base);
+            Some((name.to_string(), ports))
+        })
+        .collect()
+}
+
+// keep each chosen input port active, saved like a desktop mixer would.
+// a new choice is set even if unplugged; after that it's only held while
+// plugged in, so we don't fight WirePlumber moving off an empty jack
+fn enforce_ports(s: &mut State, patch: &Patch) {
+    let mut chosen = s.ports_chosen.take().unwrap_or_else(|| patch.input_ports.clone());
+    chosen.retain(|name, _| patch.input_ports.contains_key(name));
+    let mut wanted: BTreeSet<(u32, i32)> = BTreeSet::new();
+    for (name, port) in &patch.input_ports {
+        let Some((card_id, dev)) = s.graph.node_by_name(name).and_then(card_of) else { continue };
+        let (Some(card), Some((proxy, _))) = (s.routes.get(&card_id), s.cards.get(&card_id)) else { continue };
+        let Some(route) = card.find(dev, true, port) else { continue };
+        let new_choice = chosen.get(name) != Some(port);
+        if card.active.get(&dev).is_some_and(|r| r.input && r.name == *port) {
+            chosen.insert(name.clone(), port.clone());
+            continue;
+        }
+        if !new_choice && route.available == Some(false) {
+            continue;
+        }
+        let Some(pod) = routes::route_pod(route.index, dev) else { continue };
+        let Some(pod_ref) = pw::spa::pod::Pod::from_bytes(&pod) else { continue };
+        let key = (card_id, dev);
+        wanted.insert(key);
+        let tries = match s.route_sent.get(&key) {
+            // same port, same jack state: wait for the card, then a few more tries
+            Some(sent) if !new_choice && sent.port == *port && sent.available == route.available => {
+                if sent.at.elapsed() < Duration::from_secs(3) || sent.tries >= 3 {
+                    continue;
+                }
+                sent.tries + 1
+            }
+            _ => 1,
+        };
+        if tries == 3 {
+            log::warn!("{name}: port {port} didn't take, giving up until it changes");
+        } else {
+            log::info!("{name}: setting port {port}");
+        }
+        proxy.set_param(pw::spa::param::ParamType::Route, 0, pod_ref);
+        chosen.insert(name.clone(), port.clone());
+        s.route_sent.insert(key, PortSend { port: port.clone(), at: Instant::now(), tries, available: route.available });
+        // read it back on the next tick
+        s.ports_checked.remove(&card_id);
+    }
+    s.route_sent.retain(|k, _| wanted.contains(k));
+    s.ports_chosen = Some(chosen);
+}
+
+// read back the active ports of every card with a choice of input every 2 s.
+// PipeWire doesn't notify a port changed by someone else
+fn check_ports(s: &mut State) {
+    let due: BTreeSet<u32> = s
+        .graph
+        .nodes
+        .values()
+        .filter(|n| n.is_source() && !n.is_apricott_virtual())
+        .filter_map(card_of)
+        .filter(|(card_id, _)| s.ports_checked.get(card_id).is_none_or(|t| t.elapsed() >= Duration::from_secs(2)))
+        .filter(|(card_id, dev)| s.routes.get(card_id).is_some_and(|c| c.for_node(*dev, true).ports.len() > 1))
+        .map(|(card_id, _)| card_id)
+        .collect();
+    for card_id in due {
+        if let Some((proxy, _)) = s.cards.get(&card_id) {
+            proxy.enum_params(0, Some(pw::spa::param::ParamType::Route), 0, u32::MAX);
+            s.ports_checked.insert(card_id, Instant::now());
+        }
+    }
+    // a send the card didn't take: try again
+    if s.route_sent.values().any(|p| p.tries < 3 && p.at.elapsed() >= Duration::from_secs(3)) {
+        s.dirty = true;
     }
 }
 

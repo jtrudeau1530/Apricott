@@ -282,6 +282,7 @@ mod tests {
             stream_id: None,
             device_name: String::new(),
             device_label: String::new(),
+            device_port: String::new(),
             uid: 1,
             pos: [0, 0],
             size: crate::module::default_size(),

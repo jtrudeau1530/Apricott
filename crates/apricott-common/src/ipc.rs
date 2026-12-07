@@ -32,6 +32,8 @@ pub enum ClientMessage {
         #[serde(default)]
         device_label: String,
     },
+    /// Choose the port on a Hardware Input's card ("" = automatic).
+    SetDevicePort { uid: u64, port: String },
     /// Click a switch: hold sends on=true on press, false on release; toggle sends on=true.
     SetSwitch { uid: u64, on: bool },
     /// Change a cable's colour (addressed by its two jacks).
@@ -92,6 +94,8 @@ pub enum ServerMessage {
     DeckList { decks: Vec<(String, String)> },
     /// A module's settings changed in the service, e.g. a control signal moved a slider.
     DeviceChanged { uid: u64, device_name: String },
+    /// Capture devices' ports (only cards with any). Replaces the list.
+    InputPorts { devices: Vec<DevicePorts> },
     Error { message: String },
     Pong,
 }
@@ -111,7 +115,29 @@ pub struct IpcModule {
     pub device_name: String,
     #[serde(default)]
     pub device_label: String,
+    #[serde(default)]
+    pub device_port: String,
     pub params: Vec<f32>,
+}
+
+/// A capture device's ports and the active one.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct DevicePorts {
+    /// node.name
+    pub device: String,
+    pub ports: Vec<PortInfo>,
+    /// Name of the active port.
+    pub active: Option<String>,
+}
+
+/// One port of a capture device.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PortInfo {
+    /// Route name, e.g. "analog-input-linein".
+    pub name: String,
+    pub description: String,
+    /// Plugged in, when the card can tell.
+    pub available: Option<bool>,
 }
 
 /// Serializable jack for IPC transport.
