@@ -2,7 +2,8 @@ use crate::cable::{physics, renderer};
 use crate::cable::physics::CableMode;
 use crate::state::AppState;
 
-pub fn draw(painter: &egui::Painter, state: &mut AppState, rack_origin: egui::Pos2) {
+/// Cables, with any in the hand drawn on `top`.
+pub fn draw(painter: &egui::Painter, top: &egui::Painter, state: &mut AppState, rack_origin: egui::Pos2) {
     // bezier mode has no physics, the renderer draws straight from the jacks
     if state.cable_tweaks.mode == CableMode::Physics {
         let dt = state.frame_dt;
@@ -32,7 +33,9 @@ pub fn draw(painter: &egui::Painter, state: &mut AppState, rack_origin: egui::Po
             .from_jack()
             .zip(state.cable_interaction.cursor_pos())
             .and_then(|(jack, cursor)| {
-                state.jack_world_pos(jack, rack_origin).map(|anchor| (anchor, cursor))
+                // upright: from the boot end
+                let lead = if state.jack_upright(jack) { crate::cable::physics::UPRIGHT_LEAD * scale } else { 0.0 };
+                state.jack_world_pos(jack, rack_origin).map(|anchor| (anchor + egui::vec2(0.0, lead), cursor))
             });
 
         if let (Some(ref mut drag_phys), Some((anchor_pos, cursor_pos))) =
@@ -54,13 +57,13 @@ pub fn draw(painter: &egui::Painter, state: &mut AppState, rack_origin: egui::Po
     // Shift hides cables so what's under them is easy to reach
     if state.cables_hidden {
         // plugs in the jacks still show
-        let _ = renderer::draw_cables(painter, state, rack_origin);
+        let _ = renderer::draw_cables(painter, top, state, rack_origin);
         state.decor.paths.clear();
         state.decor.loose_hits.clear();
         state.hover_cable = None;
         return;
     }
-    let (paths, loose_hits, hovered) = renderer::draw_cables(painter, state, rack_origin);
+    let (paths, loose_hits, hovered) = renderer::draw_cables(painter, top, state, rack_origin);
     state.decor.paths = paths;
     state.decor.loose_hits = loose_hits;
     state.hover_cable = hovered;

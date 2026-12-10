@@ -293,7 +293,32 @@ pub fn step_all(
             CablePhysics::new(seed)
         });
 
+        // upright plugs: the cable starts at the end of the boot, heading down
+        let lead = Vec2::new(0.0, UPRIGHT_LEAD * scale);
+        let (su, eu) = (upright(jacks, modules, cable.from_jack), upright(jacks, modules, cable.to_jack));
+        let start = if su { start + lead } else { start };
+        let end = if eu { end + lead } else { end };
         physics.step(start, end, dt, scale, tweaks);
+    }
+}
+
+/// Length of an upright plug's boot below the jack, base px.
+pub const UPRIGHT_LEAD: f32 = 18.0;
+/// Tightest bend radius of a control/data cable leaving the boot, base px.
+pub const MIN_BEND: f32 = 30.0;
+
+// same as AppState::jack_upright, without the state
+fn upright(jacks: &SlotMap<JackId, JackInfo>, modules: &SlotMap<ModuleId, ModuleInstance>, jack_id: JackId) -> bool {
+    let Some(info) = jacks.get(jack_id) else { return false };
+    match info.signal {
+        apricott_common::jack::SignalKind::Control => true,
+        apricott_common::jack::SignalKind::Data => {
+            let edge = modules.get(info.module_id).and_then(|m| {
+                m.jacks.iter().find(|j| j.id == jack_id).map(|j| crate::state::edge_of(apricott_common::module::jack_offset(j.offset)[0], m.size[0]))
+            });
+            edge.unwrap_or(0) == 0
+        }
+        _ => false,
     }
 }
 

@@ -1,9 +1,9 @@
 //! Control signals over 4-pin control cables, run every service tick.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::time::Instant;
 
-use apricott_common::control::{self, BoardState, CompositeConfig, HotkeyConfig};
+use apricott_common::control::{self, BoardState, CompositeConfig, HotkeyConfig, RouterConfig};
 use apricott_common::jack::SignalKind;
 use apricott_common::module::AudioKind;
 use apricott_sm::patch::Patch;
@@ -51,17 +51,27 @@ struct Ramp {
     fade_ms: f32,
 }
 
+// a module's jack: (module uid, jack number)
+type Jack = (u64, u8);
+
 #[derive(Default)]
 pub struct ControlEngine {
     detectors: HashMap<u64, Detector>,
-    // last signal seen at each control input (module uid, jack number)
-    last_in: HashMap<(u64, u8), Signal>,
+    // last signal seen at each control input
+    last_in: HashMap<Jack, Signal>,
     // (board uid, column) -> mute ramp
     ramps: HashMap<(u64, u8), Ramp>,
+    // each router's TOGGLE as last seen, for its on edges
+    toggles: HashMap<u64, bool>,
+    // each router's side last tick, and the router outputs that were sending
+    sides: HashMap<u64, bool>,
+    sending: HashSet<Jack>,
+    // the state's load count at the last tick
+    loads: u64,
     // detector uids currently on, for their lights
     pub on: BTreeSet<u64>,
     // Stream Deck Page keys and dial presses held right now: (page uid, output jack)
-    pub deck_held: std::collections::HashSet<(u64, u8)>,
+    pub deck_held: HashSet<(u64, u8)>,
     last_tick: Option<Instant>,
 }
 
@@ -111,11 +121,19 @@ impl ControlEngine {
         let now = Instant::now();
         let dt = self.last_tick.map(|t| (now - t).as_secs_f32()).unwrap_or(0.0).min(0.1);
         self.last_tick = Some(now);
+        // a loaded rack (or undo) starts like a fresh engine, so a load is never an on edge
+        if self.loads != state.loads {
+            self.loads = state.loads;
+            self.last_in.clear();
+            self.toggles.clear();
+            self.sides.clear();
+            self.sending.clear();
+        }
 
         // ---- outputs ----
         let mut out: HashMap<u64, Signal> = HashMap::new();
         // modules whose outputs differ per jack (Stream Deck pages)
-        let mut jack_out: HashMap<(u64, u8), Signal> = HashMap::new();
+        let mut jack_out: HashMap<Jack, Signal> = HashMap::new();
         let mut on_now = BTreeSet::new();
         for m in state.modules.values() {
             match m.audio_kind {
@@ -166,16 +184,67 @@ impl ControlEngine {
                 owner.insert(j.id, (m.uid, j.jack_id_num, j.signal));
             }
         }
-        let mut inputs: HashMap<(u64, u8), Signal> = HashMap::new();
+        let mut inputs: HashMap<Jack, Signal> = HashMap::new();
+        let mut plugged = HashSet::new();
         for c in state.cables.values() {
             let (Some(&(fu, fnum, fs)), Some(&(tu, tn, _))) = (owner.get(&c.from_jack), owner.get(&c.to_jack)) else { continue };
             if fs != SignalKind::Control {
                 continue;
             }
+            plugged.insert((tu, tn));
             if let Some(sig) = jack_out.get(&(fu, fnum)).or_else(|| out.get(&fu)) {
                 inputs.insert((tu, tn), *sig);
             }
         }
+
+        // ---- routers ----
+        // IN goes out on the selected side only, IN unplugged is a steady on signal.
+        // Their outputs need this tick's inputs, so they're delivered here.
+        let mut routers: Vec<(u64, RouterConfig)> = state
+            .modules
+            .values()
+            .filter(|m| m.audio_kind == AudioKind::AbRouter)
+            .map(|m| (m.uid, RouterConfig::parse(&m.device_name)))
+            .collect();
+        let ids: HashSet<u64> = routers.iter().map(|(uid, _)| *uid).collect();
+        let fed: Vec<(Jack, Jack)> = state
+            .cables
+            .values()
+            .filter_map(|c| {
+                let (&(fu, fnum, _), &(tu, tn, _)) = (owner.get(&c.from_jack)?, owner.get(&c.to_jack)?);
+                (ids.contains(&fu) && (control::ROUTER_A..=control::ROUTER_B).contains(&fnum)).then_some(((fu, fnum), (tu, tn)))
+            })
+            .collect();
+        // route once so routers feeding a TOGGLE are seen, flip on TOGGLE on edges,
+        // then route again with the new sides
+        route(&routers, &plugged, &fed, &mut inputs);
+        let mut router_sets: Vec<(u64, String)> = Vec::new();
+        let mut toggles = HashMap::new();
+        for (uid, c) in &mut routers {
+            let on = inputs.get(&(*uid, control::ROUTER_TOGGLE)).is_some_and(|s| s.on());
+            if on && self.toggles.get(uid) == Some(&false) {
+                c.b = !c.b;
+                router_sets.push((*uid, c.to_json()));
+            }
+            toggles.insert(*uid, on);
+        }
+        let side_flipped = routers.iter().any(|(uid, c)| self.sides.get(uid).is_some_and(|b| *b != c.b));
+        let routed = route(&routers, &plugged, &fed, &mut inputs);
+        // a side just selected counts as coming from off, so it acts at once
+        if side_flipped {
+            for (from, to) in &fed {
+                // already sending: a cable moved, not a side selected
+                if self.sending.contains(from) {
+                    continue;
+                }
+                if let Some(sig) = routed.get(from) {
+                    self.last_in.entry(*to).or_insert(Signal::Gate { on: !sig.on(), fade_ms: 0.0 });
+                }
+            }
+        }
+        self.sending = routed.into_keys().collect();
+        self.sides = routers.iter().map(|(uid, c)| (*uid, c.b)).collect();
+        self.toggles = toggles;
 
         // ---- act on inputs ----
         // Last action wins, so a panel click and a signal can both be used.
@@ -213,11 +282,12 @@ impl ControlEngine {
                 // a switch has no saved state of its own: it takes the signal the first
                 // time it sees it, then follows changes
                 AudioKind::Switch if prev.is_none_or(|p| p.on() != sig.on()) => switch_sets.push((uid, sig.on())),
-                // UP / DN / RST inputs: an on edge presses the button
+                // UP / DN / RST inputs: an on edge presses the button; one already
+                // on at start or load isn't an edge (like the board)
                 AudioKind::CompositeController
                     if (control::COMPOSITE_UP..=control::COMPOSITE_RESET).contains(&num)
                         && sig.on()
-                        && prev.is_none_or(|p| !p.on()) =>
+                        && prev.is_some_and(|p| !p.on()) =>
                 {
                     let mut c = CompositeConfig::parse(&m.device_name);
                     c.press(num - control::COMPOSITE_UP);
@@ -230,7 +300,7 @@ impl ControlEngine {
         for (uid, b) in boards {
             state.set_module_state(uid, b.to_json());
         }
-        for (uid, cfg) in composite_sets {
+        for (uid, cfg) in composite_sets.into_iter().chain(router_sets) {
             state.set_module_state(uid, cfg);
         }
         for (uid, on) in switch_sets {
@@ -276,6 +346,38 @@ impl ControlEngine {
             }
         }
     }
+}
+
+// Router outputs delivered to the inputs they feed; one pass per router
+// settles any chain of routers feeding routers. A loop of routers stops after
+// those passes too, and ends up sending nothing.
+fn route(
+    routers: &[(u64, RouterConfig)],
+    plugged: &HashSet<Jack>,
+    fed: &[(Jack, Jack)],
+    inputs: &mut HashMap<Jack, Signal>,
+) -> HashMap<Jack, Signal> {
+    let mut routed = HashMap::new();
+    for _ in 0..routers.len() {
+        routed = routers
+            .iter()
+            .filter_map(|(uid, c)| {
+                let sig = if plugged.contains(&(*uid, control::ROUTER_IN)) {
+                    *inputs.get(&(*uid, control::ROUTER_IN))?
+                } else {
+                    Signal::Gate { on: true, fade_ms: 0.0 }
+                };
+                Some(((*uid, c.out_jack()), sig))
+            })
+            .collect();
+        for (from, to) in fed {
+            match routed.get(from) {
+                Some(&sig) => inputs.insert(*to, sig),
+                None => inputs.remove(to),
+            };
+        }
+    }
+    routed
 }
 
 #[cfg(test)]
@@ -436,6 +538,189 @@ mod tests {
         assert_eq!(board(&s, b).columns[1].cur().level, control::UNITY_POS);
         // the composite has no keys of its own
         assert!(ControlEngine::wanted_keys(&s).keys().all(|(u, _)| *u != c));
+    }
+
+    fn side_b(s: &ServiceState, uid: u64) -> bool {
+        RouterConfig::parse(&s.modules[s.module_by_uid(uid).unwrap()].device_name).b
+    }
+
+    fn press(s: &mut ServiceState, e: &mut ControlEngine, det: u64) {
+        e.key(s, (det, 0, true));
+        e.tick(s);
+        e.key(s, (det, 0, false));
+        e.tick(s);
+    }
+
+    #[test]
+    fn router_sends_in_to_the_selected_side() {
+        let (mut s, mut e) = setup();
+        let c = add(&mut s, "Composite Controller", 0);
+        let r = add(&mut s, "A/B Router", 160);
+        let det = add(&mut s, "Hotkey Detector", 320);
+        let b = add(&mut s, "Control Board 2", 480);
+        assert!(cable(&mut s, (c, 1), (r, control::ROUTER_IN)));
+        assert!(cable(&mut s, (det, 1), (r, control::ROUTER_TOGGLE)));
+        assert!(cable(&mut s, (r, control::ROUTER_A), (b, control::board_jack(0, control::ROLE_COMP))));
+        assert!(cable(&mut s, (r, control::ROUTER_B), (b, control::board_jack(1, control::ROLE_COMP))));
+        set(&mut s, det, HotkeyConfig { combo: "F9".into(), hold: true, decay_ms: 0.0, fade_ms: 0.0 }.to_json());
+        set(&mut s, c, CompositeConfig { value: 0.5, step: 0.1 }.to_json());
+        e.tick(&mut s);
+        e.tick(&mut s);
+        assert!(!side_b(&s, r));
+        let st = board(&s, b);
+        assert_eq!((st.columns[0].cur().level, st.columns[1].cur().level), (0.75, control::UNITY_POS));
+
+        // a TOGGLE on edge flips it to B, saved with the rack
+        press(&mut s, &mut e, det);
+        assert!(side_b(&s, r));
+        set(&mut s, c, CompositeConfig { value: -0.5, step: 0.1 }.to_json());
+        e.tick(&mut s);
+        let st = board(&s, b);
+        assert_eq!((st.columns[0].cur().level, st.columns[1].cur().level), (0.75, 0.25), "A sends nothing now");
+
+        // a click on the panel flips it back
+        set(&mut s, r, RouterConfig { b: false }.to_json());
+        set(&mut s, c, CompositeConfig { value: 0.0, step: 0.1 }.to_json());
+        e.tick(&mut s);
+        let st = board(&s, b);
+        assert_eq!((st.columns[0].cur().level, st.columns[1].cur().level), (0.5, 0.25));
+        // TOGGLE held doesn't keep flipping
+        e.key(&mut s, (det, 0, true));
+        for _ in 0..3 {
+            e.tick(&mut s);
+        }
+        assert!(side_b(&s, r));
+    }
+
+    #[test]
+    fn router_with_in_unplugged_presses_profiles() {
+        let (mut s, mut e) = setup();
+        let r = add(&mut s, "A/B Router", 0);
+        let det = add(&mut s, "Hotkey Detector", 160);
+        let b = add(&mut s, "Control Board 2", 320);
+        assert!(cable(&mut s, (det, 1), (r, control::ROUTER_TOGGLE)));
+        assert!(cable(&mut s, (r, control::ROUTER_A), (b, control::board_jack(0, control::ROLE_P1))));
+        assert!(cable(&mut s, (r, control::ROUTER_B), (b, control::board_jack(0, control::ROLE_P1 + 1))));
+        set(&mut s, det, HotkeyConfig { combo: "F9".into(), hold: true, decay_ms: 0.0, fade_ms: 0.0 }.to_json());
+        e.tick(&mut s);
+        assert_eq!(board(&s, b).columns[0].active, 0);
+        press(&mut s, &mut e, det);
+        assert_eq!(board(&s, b).columns[0].active, 1, "B presses P2");
+        press(&mut s, &mut e, det);
+        assert_eq!(board(&s, b).columns[0].active, 0, "A presses P1");
+        // the panel's own profile buttons still work while A stays on
+        let mut st = board(&s, b);
+        st.columns[0].active = 2;
+        set(&mut s, b, st.to_json());
+        e.tick(&mut s);
+        assert_eq!(board(&s, b).columns[0].active, 2);
+        set(&mut s, r, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        assert_eq!(board(&s, b).columns[0].active, 1);
+    }
+
+    #[test]
+    fn router_chains_settle_and_restarts_dont_fire() {
+        let (mut s, mut e) = setup();
+        let r1 = add(&mut s, "A/B Router", 0);
+        let r2 = add(&mut s, "A/B Router", 160);
+        let r3 = add(&mut s, "A/B Router", 320);
+        let r4 = add(&mut s, "A/B Router", 480);
+        let r5 = add(&mut s, "A/B Router", 1600);
+        let b = add(&mut s, "Control Board 2", 640);
+        assert!(cable(&mut s, (r1, control::ROUTER_A), (r2, control::ROUTER_TOGGLE)));
+        assert!(cable(&mut s, (r3, control::ROUTER_A), (r4, control::ROUTER_IN)));
+        assert!(cable(&mut s, (r4, control::ROUTER_A), (b, control::board_jack(0, control::ROLE_MUTE))));
+        // a restart: a fresh engine on a saved rack changes nothing
+        for _ in 0..3 {
+            e.tick(&mut s);
+        }
+        assert!(!side_b(&s, r2), "R2 doesn't flip");
+        assert!(!board(&s, b).columns[0].cur().mute, "MUTE isn't pressed");
+
+        // R3 to B and back: R4 sends again and MUTE is pressed at once
+        set(&mut s, r3, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        set(&mut s, r3, RouterConfig { b: false }.to_json());
+        e.tick(&mut s);
+        assert!(board(&s, b).columns[0].cur().mute);
+
+        // moving a cable to another input doesn't press it, even while
+        // another router flips in the same tick
+        let from = s.jack_at((r4, control::ROUTER_A)).unwrap();
+        let id = s.cables.iter().find(|(_, c)| c.from_jack == from).unwrap().0;
+        s.disconnect(id);
+        assert!(cable(&mut s, (r4, control::ROUTER_A), (b, control::board_jack(1, control::ROLE_MUTE))));
+        set(&mut s, r5, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        e.tick(&mut s);
+        assert!(!board(&s, b).columns[1].cur().mute);
+
+        // R1 to B turns R2's TOGGLE off, back to A turns it on: R2 flips
+        set(&mut s, r1, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        set(&mut s, r1, RouterConfig { b: false }.to_json());
+        e.tick(&mut s);
+        e.tick(&mut s);
+        assert!(side_b(&s, r2));
+    }
+
+    #[test]
+    fn reloading_a_rack_presses_nothing() {
+        let (mut s, mut e) = setup();
+        let r = add(&mut s, "A/B Router", 0);
+        let b = add(&mut s, "Control Board 2", 160);
+        // IN unplugged: a steady on signal, A to P2
+        assert!(cable(&mut s, (r, control::ROUTER_A), (b, control::board_jack(0, control::ROLE_P1 + 1))));
+        e.tick(&mut s);
+        assert_eq!(board(&s, b).columns[0].active, 0);
+        let saved = s.to_profile();
+        // R to B, then the saved rack (R on A) is loaded again
+        set(&mut s, r, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        s.apply_profile(&saved);
+        e.tick(&mut s);
+        e.tick(&mut s);
+        assert!(!side_b(&s, r));
+        assert_eq!(board(&s, b).columns[0].active, 0, "P2 isn't pressed");
+    }
+
+    #[test]
+    fn undo_flips_no_router() {
+        let (mut s, mut e) = setup();
+        let r1 = add(&mut s, "A/B Router", 0);
+        let r2 = add(&mut s, "A/B Router", 160);
+        assert!(cable(&mut s, (r1, control::ROUTER_A), (r2, control::ROUTER_TOGGLE)));
+        e.tick(&mut s);
+        // R1 to B turns R2's TOGGLE off; undo puts R1 back on A, TOGGLE on again
+        s.checkpoint(None);
+        set(&mut s, r1, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        s.undo_redo(false);
+        assert!(!side_b(&s, r1));
+        e.tick(&mut s);
+        e.tick(&mut s);
+        assert!(!side_b(&s, r2), "R2 doesn't flip");
+    }
+
+    #[test]
+    fn composite_input_already_on_isnt_a_press() {
+        let (mut s, mut e) = setup();
+        let r = add(&mut s, "A/B Router", 0);
+        let c = add(&mut s, "Composite Controller", 160);
+        set(&mut s, c, CompositeConfig { value: 0.0, step: 0.1 }.to_json());
+        // IN unplugged: a steady on signal into UP
+        assert!(cable(&mut s, (r, control::ROUTER_A), (c, control::COMPOSITE_UP)));
+        e.tick(&mut s);
+        e.tick(&mut s);
+        let value = |s: &ServiceState| CompositeConfig::parse(&s.modules[s.module_by_uid(c).unwrap()].device_name).value;
+        assert_eq!(value(&s), 0.0);
+        // a side just selected still presses it
+        set(&mut s, r, RouterConfig { b: true }.to_json());
+        e.tick(&mut s);
+        set(&mut s, r, RouterConfig { b: false }.to_json());
+        e.tick(&mut s);
+        assert!((value(&s) - 0.1).abs() < 1e-6);
     }
 
     #[test]

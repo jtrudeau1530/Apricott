@@ -256,6 +256,32 @@ impl CompositeConfig {
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct RouterConfig {
+    /// Output B is selected; otherwise A.
+    #[serde(default)]
+    pub b: bool,
+}
+
+// A/B Router inputs are IN 1, TOGGLE 2; outputs are A 3, B 4.
+pub const ROUTER_IN: u8 = 1;
+pub const ROUTER_TOGGLE: u8 = 2;
+pub const ROUTER_A: u8 = 3;
+pub const ROUTER_B: u8 = 4;
+
+impl RouterConfig {
+    pub fn parse(s: &str) -> Self {
+        from_json(s, RouterConfig::default)
+    }
+    pub fn to_json(&self) -> String {
+        to_json_string(self)
+    }
+    /// The output jack carrying the signal.
+    pub fn out_jack(&self) -> u8 {
+        if self.b { ROUTER_B } else { ROUTER_A }
+    }
+}
+
 pub fn value_text(v: f32) -> String {
     if v.abs() < 0.005 {
         "0.00".into()

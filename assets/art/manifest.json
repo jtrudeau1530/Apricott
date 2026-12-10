@@ -1,0 +1,2813 @@
+{
+ "panel/faceplate-with-lcd": {
+  "name": "panel / faceplate (with LCD)",
+  "w": 144,
+  "h": 256,
+  "ox": 0.5,
+  "oy": 0.5,
+  "vw": 145.0,
+  "vh": 257.0,
+  "texts": [],
+  "strokes": []
+ },
+ "panel/faceplate-no-lcd": {
+  "name": "panel / faceplate (no LCD)",
+  "w": 144,
+  "h": 256,
+  "ox": 0.5,
+  "oy": 0.5,
+  "vw": 145.0,
+  "vh": 257.0,
+  "texts": [],
+  "strokes": []
+ },
+ "panel/faceplate-wide-example-288": {
+  "name": "panel / faceplate-wide example 288",
+  "w": 288,
+  "h": 256,
+  "ox": 0.5,
+  "oy": 0.5,
+  "vw": 289.0,
+  "vh": 257.0,
+  "texts": [],
+  "strokes": []
+ },
+ "panel/screw": {
+  "name": "panel / screw",
+  "w": 4,
+  "h": 4,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 4.0,
+  "vh": 4.0,
+  "texts": [],
+  "strokes": []
+ },
+ "module/offline-overlay": {
+  "name": "module / offline-overlay",
+  "w": 144,
+  "h": 256,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 144.0,
+  "vh": 256.0,
+  "texts": [
+   {
+    "text": "DISCONNECTED",
+    "x": 48.5,
+    "y": 83.44999694824219,
+    "size": 7.0,
+    "fill": "rgb(180, 180, 180)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "lcd/window": {
+  "name": "lcd / window",
+  "w": 124,
+  "h": 12,
+  "ox": 2.1,
+  "oy": 2.1,
+  "vw": 127.95,
+  "vh": 16.2,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/sample-text": {
+  "name": "lcd / sample text",
+  "w": 124,
+  "h": 12,
+  "ox": 2.1,
+  "oy": 2.1,
+  "vw": 127.95,
+  "vh": 16.2,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/dot-on": {
+  "name": "lcd / dot-on",
+  "w": 2,
+  "h": 2,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 2.0,
+  "vh": 2.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/dot-off": {
+  "name": "lcd / dot-off",
+  "w": 2,
+  "h": 2,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 2.0,
+  "vh": 2.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-30": {
+  "name": "lcd / glyph 0",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-31": {
+  "name": "lcd / glyph 1",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-32": {
+  "name": "lcd / glyph 2",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-33": {
+  "name": "lcd / glyph 3",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-34": {
+  "name": "lcd / glyph 4",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-35": {
+  "name": "lcd / glyph 5",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-36": {
+  "name": "lcd / glyph 6",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-37": {
+  "name": "lcd / glyph 7",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-38": {
+  "name": "lcd / glyph 8",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-39": {
+  "name": "lcd / glyph 9",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-41": {
+  "name": "lcd / glyph A",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-42": {
+  "name": "lcd / glyph B",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-43": {
+  "name": "lcd / glyph C",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-44": {
+  "name": "lcd / glyph D",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-45": {
+  "name": "lcd / glyph E",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-46": {
+  "name": "lcd / glyph F",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-47": {
+  "name": "lcd / glyph G",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-48": {
+  "name": "lcd / glyph H",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-49": {
+  "name": "lcd / glyph I",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-4a": {
+  "name": "lcd / glyph J",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-4b": {
+  "name": "lcd / glyph K",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-4c": {
+  "name": "lcd / glyph L",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-4d": {
+  "name": "lcd / glyph M",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-4e": {
+  "name": "lcd / glyph N",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-4f": {
+  "name": "lcd / glyph O",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-50": {
+  "name": "lcd / glyph P",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-51": {
+  "name": "lcd / glyph Q",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-52": {
+  "name": "lcd / glyph R",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-53": {
+  "name": "lcd / glyph S",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-54": {
+  "name": "lcd / glyph T",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-55": {
+  "name": "lcd / glyph U",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-56": {
+  "name": "lcd / glyph V",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-57": {
+  "name": "lcd / glyph W",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-58": {
+  "name": "lcd / glyph X",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-59": {
+  "name": "lcd / glyph Y",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-5a": {
+  "name": "lcd / glyph Z",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-2d": {
+  "name": "lcd / glyph -",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-5f": {
+  "name": "lcd / glyph _",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-2e": {
+  "name": "lcd / glyph .",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-2c": {
+  "name": "lcd / glyph ,",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-3a": {
+  "name": "lcd / glyph :",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-2f": {
+  "name": "lcd / glyph slash",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-28": {
+  "name": "lcd / glyph (",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-29": {
+  "name": "lcd / glyph )",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-5b": {
+  "name": "lcd / glyph [",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-5d": {
+  "name": "lcd / glyph ]",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-2b": {
+  "name": "lcd / glyph +",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-27": {
+  "name": "lcd / glyph '",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-26": {
+  "name": "lcd / glyph &",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-21": {
+  "name": "lcd / glyph !",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-3f": {
+  "name": "lcd / glyph ?",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-23": {
+  "name": "lcd / glyph #",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-3c": {
+  "name": "lcd / glyph <",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-3e": {
+  "name": "lcd / glyph >",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-3d": {
+  "name": "lcd / glyph =",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-2a": {
+  "name": "lcd / glyph *",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-unknown": {
+  "name": "lcd / glyph (unknown)",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "lcd/glyph-20": {
+  "name": "lcd / glyph space",
+  "w": 10,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/audio-in": {
+  "name": "socket / audio-in",
+  "w": 12,
+  "h": 12,
+  "ox": 0.72,
+  "oy": 0.72,
+  "vw": 13.44,
+  "vh": 13.44,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/audio-out": {
+  "name": "socket / audio-out",
+  "w": 12,
+  "h": 12,
+  "ox": 0.72,
+  "oy": 0.72,
+  "vw": 13.44,
+  "vh": 13.44,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/control-in": {
+  "name": "socket / control-in",
+  "w": 12,
+  "h": 12,
+  "ox": 1.76,
+  "oy": 0.0,
+  "vw": 15.52,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/control-out": {
+  "name": "socket / control-out",
+  "w": 12,
+  "h": 12,
+  "ox": 1.76,
+  "oy": 0.0,
+  "vw": 15.52,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/data-in": {
+  "name": "socket / data-in",
+  "w": 12,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 12.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/data-out": {
+  "name": "socket / data-out",
+  "w": 12,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 12.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/edge-in-right-edge": {
+  "name": "socket / edge-in (right edge)",
+  "w": 12,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 12.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/edge-out-left-edge": {
+  "name": "socket / edge-out (left edge)",
+  "w": 12,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 12.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "socket/stereo-pair-mark": {
+  "name": "socket / stereo-pair-mark",
+  "w": 24,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "button/up": {
+  "name": "button / up",
+  "w": 17,
+  "h": 13,
+  "ox": 1.2,
+  "oy": 1.2,
+  "vw": 19.4,
+  "vh": 15.4,
+  "texts": [
+   {
+    "text": "UP",
+    "x": 5.799999999999997,
+    "y": 10.44999389648433,
+    "size": 5.4375,
+    "fill": "rgb(170, 170, 170)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "button/down": {
+  "name": "button / down",
+  "w": 17,
+  "h": 13,
+  "ox": 1.2,
+  "oy": 1.2,
+  "vw": 19.4,
+  "vh": 15.4,
+  "texts": [
+   {
+    "text": "UP",
+    "x": 5.799999999999997,
+    "y": 11.600003051757767,
+    "size": 5.0625,
+    "fill": "rgb(170, 170, 170)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "button/latched-amber": {
+  "name": "button / latched-amber",
+  "w": 17,
+  "h": 13,
+  "ox": 1.2,
+  "oy": 1.2,
+  "vw": 19.4,
+  "vh": 15.4,
+  "texts": [
+   {
+    "text": "1",
+    "x": 6.800000000000011,
+    "y": 11.600003051757767,
+    "size": 5.0625,
+    "fill": "rgb(255, 176, 72)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "button/latched-red": {
+  "name": "button / latched-red",
+  "w": 17,
+  "h": 13,
+  "ox": 1.2,
+  "oy": 1.2,
+  "vw": 19.4,
+  "vh": 15.4,
+  "texts": [
+   {
+    "text": "MUTE",
+    "x": 1.8000000000000114,
+    "y": 11.600003051757767,
+    "size": 5.0625,
+    "fill": "rgb(255, 96, 80)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "led/green-on": {
+  "name": "led / green-on",
+  "w": 8,
+  "h": 8,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 8.0,
+  "vh": 8.0,
+  "texts": [],
+  "strokes": []
+ },
+ "led/off": {
+  "name": "led / off",
+  "w": 8,
+  "h": 8,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 8.0,
+  "vh": 8.0,
+  "texts": [],
+  "strokes": []
+ },
+ "switch/big-button": {
+  "name": "switch / big-button",
+  "w": 30,
+  "h": 30,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 30.0,
+  "vh": 30.0,
+  "texts": [],
+  "strokes": []
+ },
+ "switch/big-button-pressed": {
+  "name": "switch / big-button-pressed",
+  "w": 30,
+  "h": 30,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 30.0,
+  "vh": 30.0,
+  "texts": [],
+  "strokes": []
+ },
+ "knob/body": {
+  "name": "knob / body",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [],
+  "strokes": []
+ },
+ "knob/pointer": {
+  "name": "knob / pointer",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [],
+  "strokes": []
+ },
+ "knob/tick-major-lit": {
+  "name": "knob / tick-major-lit",
+  "w": 52,
+  "h": 52,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 52.0,
+  "vh": 52.0,
+  "texts": [],
+  "strokes": []
+ },
+ "knob/tick-major-unlit": {
+  "name": "knob / tick-major-unlit",
+  "w": 52,
+  "h": 52,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 52.0,
+  "vh": 52.0,
+  "texts": [],
+  "strokes": []
+ },
+ "knob/tick-minor-lit": {
+  "name": "knob / tick-minor-lit",
+  "w": 52,
+  "h": 52,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 52.0,
+  "vh": 52.0,
+  "texts": [],
+  "strokes": []
+ },
+ "knob/tick-minor-unlit": {
+  "name": "knob / tick-minor-unlit",
+  "w": 52,
+  "h": 52,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 52.0,
+  "vh": 52.0,
+  "texts": [],
+  "strokes": []
+ },
+ "fader/slot": {
+  "name": "fader / slot",
+  "w": 4,
+  "h": 128,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 4.0,
+  "vh": 128.0,
+  "texts": [],
+  "strokes": []
+ },
+ "fader/tick": {
+  "name": "fader / tick",
+  "w": 5,
+  "h": 1,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 5.0,
+  "vh": 1.0,
+  "texts": [],
+  "strokes": []
+ },
+ "fader/tick-unity": {
+  "name": "fader / tick-unity",
+  "w": 9,
+  "h": 1,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 9.0,
+  "vh": 1.0,
+  "texts": [],
+  "strokes": []
+ },
+ "fader/cap": {
+  "name": "fader / cap",
+  "w": 26,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 26.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "fader/cap-locked": {
+  "name": "fader / cap-locked",
+  "w": 26,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 26.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": []
+ },
+ "deck/key": {
+  "name": "deck / key",
+  "w": 26,
+  "h": 26,
+  "ox": 1.5,
+  "oy": 1.5,
+  "vw": 29.0,
+  "vh": 29.0,
+  "texts": [
+   {
+    "text": "MIC",
+    "x": 7.5,
+    "y": 18.633331298828125,
+    "size": 7.5,
+    "fill": "rgb(200, 200, 200)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "deck/key-on": {
+  "name": "deck / key-on",
+  "w": 26,
+  "h": 26,
+  "ox": 1.5,
+  "oy": 1.5,
+  "vw": 29.0,
+  "vh": 29.0,
+  "texts": [
+   {
+    "text": "MIC",
+    "x": 7.5,
+    "y": 18.633331298828125,
+    "size": 7.5,
+    "fill": "rgb(255, 236, 200)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "deck/key-page": {
+  "name": "deck / key-page",
+  "w": 26,
+  "h": 26,
+  "ox": 1.5,
+  "oy": 1.5,
+  "vw": 29.0,
+  "vh": 29.0,
+  "texts": [
+   {
+    "text": "PAGE 2",
+    "x": 2.5,
+    "y": 17.633331298828125,
+    "size": 7.5,
+    "fill": "rgb(200, 215, 235)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "deck/strip-section": {
+  "name": "deck / strip-section",
+  "w": 44,
+  "h": 26,
+  "ox": 1.5,
+  "oy": 1.5,
+  "vw": 47.0,
+  "vh": 29.0,
+  "texts": [
+   {
+    "text": "DIAL 1",
+    "x": 13.5,
+    "y": 9.25,
+    "size": 5.0,
+    "fill": "rgb(150, 150, 150)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "0.00",
+    "x": 13.5,
+    "y": 19.050003051757812,
+    "size": 8.0,
+    "fill": "rgb(255, 176, 72)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "deck/key-image-stream-deck-120px": {
+  "name": "deck / key-image (Stream Deck, 120px)",
+  "w": 120,
+  "h": 120,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 120.0,
+  "vh": 120.0,
+  "texts": [
+   {
+    "text": "PAGE 2",
+    "x": 16.0,
+    "y": 80.0,
+    "size": 30.0,
+    "fill": "rgb(200, 215, 235)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "icon/headphones": {
+  "name": "icon / headphones",
+  "w": 28,
+  "h": 28,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 28.0,
+  "vh": 28.0,
+  "texts": [],
+  "strokes": []
+ },
+ "icon/microphone": {
+  "name": "icon / microphone",
+  "w": 28,
+  "h": 28,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 28.0,
+  "vh": 28.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/seated-copper-orange": {
+  "name": "plug / seated-copper-orange",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/seated-blue": {
+  "name": "plug / seated-blue",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/seated-red": {
+  "name": "plug / seated-red",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/seated-green": {
+  "name": "plug / seated-green",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/seated-purple": {
+  "name": "plug / seated-purple",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/seated-yellow": {
+  "name": "plug / seated-yellow",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/control-seated": {
+  "name": "plug / control-seated",
+  "w": 24,
+  "h": 29,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 29.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/data-seated": {
+  "name": "plug / data-seated",
+  "w": 24,
+  "h": 24,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 24.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/data-side-edge-port": {
+  "name": "plug / data-side (edge port)",
+  "w": 27,
+  "h": 24,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 27.0,
+  "vh": 24.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/loose-copper-orange": {
+  "name": "plug / loose-copper-orange",
+  "w": 23,
+  "h": 23,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 23.0,
+  "vh": 23.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/loose-blue": {
+  "name": "plug / loose-blue",
+  "w": 23,
+  "h": 23,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 23.0,
+  "vh": 23.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/loose-red": {
+  "name": "plug / loose-red",
+  "w": 23,
+  "h": 23,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 23.0,
+  "vh": 23.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/loose-green": {
+  "name": "plug / loose-green",
+  "w": 23,
+  "h": 23,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 23.0,
+  "vh": 23.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/loose-purple": {
+  "name": "plug / loose-purple",
+  "w": 23,
+  "h": 23,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 23.0,
+  "vh": 23.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/loose-yellow": {
+  "name": "plug / loose-yellow",
+  "w": 23,
+  "h": 23,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 23.0,
+  "vh": 23.0,
+  "texts": [],
+  "strokes": []
+ },
+ "plug/control-loose": {
+  "name": "plug / control-loose",
+  "w": 24,
+  "h": 36.00000000000023,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "cable/copper-orange-cross-section": {
+  "name": "cable / copper-orange (cross-section)",
+  "w": 80,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     74,
+     34,
+     8
+    ],
+    "width": 7.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   },
+   {
+    "rgb": [
+     214,
+     112,
+     30
+    ],
+    "width": 5.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   }
+  ]
+ },
+ "cable/blue-cross-section": {
+  "name": "cable / blue (cross-section)",
+  "w": 80,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     0,
+     70,
+     130
+    ],
+    "width": 7.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   },
+   {
+    "rgb": [
+     0,
+     120,
+     200
+    ],
+    "width": 5.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   }
+  ]
+ },
+ "cable/red-cross-section": {
+  "name": "cable / red (cross-section)",
+  "w": 80,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     100,
+     20,
+     20
+    ],
+    "width": 7.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   },
+   {
+    "rgb": [
+     180,
+     40,
+     40
+    ],
+    "width": 5.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   }
+  ]
+ },
+ "cable/green-cross-section": {
+  "name": "cable / green (cross-section)",
+  "w": 80,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     20,
+     90,
+     30
+    ],
+    "width": 7.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   },
+   {
+    "rgb": [
+     40,
+     160,
+     60
+    ],
+    "width": 5.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   }
+  ]
+ },
+ "cable/purple-cross-section": {
+  "name": "cable / purple (cross-section)",
+  "w": 80,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     90,
+     30,
+     100
+    ],
+    "width": 7.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   },
+   {
+    "rgb": [
+     160,
+     60,
+     180
+    ],
+    "width": 5.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   }
+  ]
+ },
+ "cable/yellow-cross-section": {
+  "name": "cable / yellow (cross-section)",
+  "w": 80,
+  "h": 12,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 12.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     120,
+     100,
+     10
+    ],
+    "width": 7.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   },
+   {
+    "rgb": [
+     200,
+     180,
+     30
+    ],
+    "width": 5.0,
+    "opacity": 1.0,
+    "y": 4.999951362609863
+   }
+  ]
+ },
+ "cable/control-ribbon-cross-section": {
+  "name": "cable / control-ribbon (cross-section)",
+  "w": 80,
+  "h": 14,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 14.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     196,
+     48,
+     40
+    ],
+    "width": 1.68,
+    "opacity": 1.0,
+    "y": 2.850048780441284
+   },
+   {
+    "rgb": [
+     214,
+     182,
+     36
+    ],
+    "width": 1.68,
+    "opacity": 1.0,
+    "y": 4.949902534484863
+   },
+   {
+    "rgb": [
+     48,
+     160,
+     70
+    ],
+    "width": 1.68,
+    "opacity": 1.0,
+    "y": 7.050000190734863
+   },
+   {
+    "rgb": [
+     40,
+     110,
+     200
+    ],
+    "width": 1.68,
+    "opacity": 1.0,
+    "y": 9.150097846984863
+   }
+  ]
+ },
+ "cable/data-cross-section": {
+  "name": "cable / data (cross-section)",
+  "w": 80,
+  "h": 10,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 10.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     70,
+     74,
+     82
+    ],
+    "width": 3.95,
+    "opacity": 1.0,
+    "y": 3.999951124191284
+   },
+   {
+    "rgb": [
+     150,
+     154,
+     162
+    ],
+    "width": 2.75,
+    "opacity": 1.0,
+    "y": 3.999951124191284
+   }
+  ]
+ },
+ "cable/held-glow": {
+  "name": "cable / held-glow",
+  "w": 80,
+  "h": 16,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 80.0,
+  "vh": 16.0,
+  "texts": [],
+  "strokes": [
+   {
+    "rgb": [
+     255,
+     236,
+     200
+    ],
+    "width": 14.0,
+    "opacity": 0.16,
+    "y": 7.999951362609863
+   },
+   {
+    "rgb": [
+     255,
+     236,
+     200
+    ],
+    "width": 9.5,
+    "opacity": 0.35,
+    "y": 7.999951362609863
+   }
+  ]
+ },
+ "clip/1-slot": {
+  "name": "clip / 1-slot",
+  "w": 24,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/2-slot": {
+  "name": "clip / 2-slot",
+  "w": 36,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/4-slot": {
+  "name": "clip / 4-slot",
+  "w": 60,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 60.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/12-slot": {
+  "name": "clip / 12-slot",
+  "w": 156,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 156.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/20-slot": {
+  "name": "clip / 20-slot",
+  "w": 252,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 252.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/slot-highlight": {
+  "name": "clip / slot-highlight",
+  "w": 10,
+  "h": 17,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 10.0,
+  "vh": 17.0,
+  "texts": [],
+  "strokes": []
+ },
+ "area/slate": {
+  "name": "area / slate",
+  "w": 168,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 168.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "AREA",
+    "x": 4.0,
+    "y": 17.350006103515625,
+    "size": 8.6875,
+    "fill": "rgb(120, 160, 213)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "area/sage": {
+  "name": "area / sage",
+  "w": 168,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 168.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "AREA",
+    "x": 4.0,
+    "y": 17.350006103515625,
+    "size": 8.6875,
+    "fill": "rgb(140, 188, 135)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "area/amber": {
+  "name": "area / amber",
+  "w": 168,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 168.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "AREA",
+    "x": 4.0,
+    "y": 17.350006103515625,
+    "size": 8.6875,
+    "fill": "rgb(255, 188, 100)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "area/rose": {
+  "name": "area / rose",
+  "w": 168,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 168.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "AREA",
+    "x": 4.0,
+    "y": 12.350006103515625,
+    "size": 8.6875,
+    "fill": "rgb(213, 125, 140)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "area/violet": {
+  "name": "area / violet",
+  "w": 168,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 168.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "AREA",
+    "x": 4.0,
+    "y": 12.350006103515625,
+    "size": 8.6875,
+    "fill": "rgb(165, 140, 215)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "area/teal": {
+  "name": "area / teal",
+  "w": 168,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 168.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "AREA",
+    "x": 4.0,
+    "y": 12.350006103515625,
+    "size": 8.6875,
+    "fill": "rgb(105, 188, 188)",
+    "family": "&quot",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "note/yellow": {
+  "name": "note / yellow",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/pink": {
+  "name": "note / pink",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/blue": {
+  "name": "note / blue",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/green": {
+  "name": "note / green",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/orange": {
+  "name": "note / orange",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/purple": {
+  "name": "note / purple",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/white": {
+  "name": "note / white",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "note/dark": {
+  "name": "note / dark",
+  "w": 36,
+  "h": 36,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 36.0,
+  "texts": [],
+  "strokes": []
+ },
+ "decor/selected-outline": {
+  "name": "decor / selected-outline",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [],
+  "strokes": []
+ },
+ "decor/place-ok": {
+  "name": "decor / place-ok",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [],
+  "strokes": []
+ },
+ "decor/place-blocked": {
+  "name": "decor / place-blocked",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/1-slot-teeth": {
+  "name": "clip / 1-slot teeth",
+  "w": 24,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 24.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/2-slot-teeth": {
+  "name": "clip / 2-slot teeth",
+  "w": 36,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 36.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/4-slot-teeth": {
+  "name": "clip / 4-slot teeth",
+  "w": 60,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 60.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/12-slot-teeth": {
+  "name": "clip / 12-slot teeth",
+  "w": 156,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 156.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "clip/20-slot-teeth": {
+  "name": "clip / 20-slot teeth",
+  "w": 252,
+  "h": 15,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 252.0,
+  "vh": 15.0,
+  "texts": [],
+  "strokes": []
+ },
+ "canvas/background-tile": {
+  "name": "canvas / background tile",
+  "w": 144,
+  "h": 144,
+  "ox": 1.2,
+  "oy": 1.2,
+  "vw": 145.2,
+  "vh": 145.2,
+  "texts": [],
+  "strokes": []
+ },
+ "rack/selected-outline": {
+  "name": "rack / selected-outline",
+  "w": 148,
+  "h": 260,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 148.0,
+  "vh": 260.0,
+  "texts": [],
+  "strokes": []
+ },
+ "rack/slot-glow-free": {
+  "name": "rack / slot-glow free",
+  "w": 144,
+  "h": 256,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 144.0,
+  "vh": 256.0,
+  "texts": [],
+  "strokes": []
+ },
+ "rack/slot-glow-occupied": {
+  "name": "rack / slot-glow occupied",
+  "w": 144,
+  "h": 256,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 144.0,
+  "vh": 256.0,
+  "texts": [],
+  "strokes": []
+ },
+ "rack/drop-preview": {
+  "name": "rack / drop-preview",
+  "w": 144,
+  "h": 256,
+  "ox": 3.0,
+  "oy": 3.0,
+  "vw": 150.0,
+  "vh": 262.0,
+  "texts": [],
+  "strokes": []
+ },
+ "rack/box-select": {
+  "name": "rack / box-select",
+  "w": 120,
+  "h": 80,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 120.0,
+  "vh": 80.0,
+  "texts": [],
+  "strokes": []
+ },
+ "trash/normal": {
+  "name": "trash / normal",
+  "w": 64,
+  "h": 64,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 64.0,
+  "vh": 64.0,
+  "texts": [
+   {
+    "text": "\ud83d\uddd1",
+    "x": 17.5,
+    "y": 61.69999694824219,
+    "size": 32.0,
+    "fill": "rgb(180, 180, 180)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "trash/hover": {
+  "name": "trash / hover",
+  "w": 96,
+  "h": 96,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 96.0,
+  "vh": 96.0,
+  "texts": [
+   {
+    "text": "\ud83d\uddd1",
+    "x": 26.0,
+    "y": 92.18333435058594,
+    "size": 48.0,
+    "fill": "rgb(255, 255, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "status/saved": {
+  "name": "status / Saved",
+  "w": 90,
+  "h": 28,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 90.0,
+  "vh": 28.0,
+  "texts": [
+   {
+    "text": "Saved",
+    "x": 29.5,
+    "y": 22.449996948242188,
+    "size": 12.0,
+    "fill": "rgb(80, 200, 100)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "status/unsaved": {
+  "name": "status / Unsaved",
+  "w": 90,
+  "h": 28,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 90.0,
+  "vh": 28.0,
+  "texts": [
+   {
+    "text": "Unsaved",
+    "x": 23.0,
+    "y": 22.449996948242188,
+    "size": 12.0,
+    "fill": "rgb(220, 200, 60)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "status/saving": {
+  "name": "status / Saving",
+  "w": 90,
+  "h": 28,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 90.0,
+  "vh": 28.0,
+  "texts": [
+   {
+    "text": "Saving...",
+    "x": 23.5,
+    "y": 22.449996948242188,
+    "size": 12.0,
+    "fill": "rgb(100, 180, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "cable-colour-swatch/copper-orange": {
+  "name": "cable-colour swatch / copper orange",
+  "w": 20,
+  "h": 20,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 20.0,
+  "vh": 20.0,
+  "texts": [],
+  "strokes": []
+ },
+ "cable-colour-swatch/blue": {
+  "name": "cable-colour swatch / blue",
+  "w": 20,
+  "h": 20,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 20.0,
+  "vh": 20.0,
+  "texts": [],
+  "strokes": []
+ },
+ "cable-colour-swatch/red": {
+  "name": "cable-colour swatch / red",
+  "w": 20,
+  "h": 20,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 20.0,
+  "vh": 20.0,
+  "texts": [],
+  "strokes": []
+ },
+ "cable-colour-swatch/green": {
+  "name": "cable-colour swatch / green",
+  "w": 20,
+  "h": 20,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 20.0,
+  "vh": 20.0,
+  "texts": [],
+  "strokes": []
+ },
+ "cable-colour-swatch/purple": {
+  "name": "cable-colour swatch / purple",
+  "w": 20,
+  "h": 20,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 20.0,
+  "vh": 20.0,
+  "texts": [],
+  "strokes": []
+ },
+ "cable-colour-swatch/yellow": {
+  "name": "cable-colour swatch / yellow",
+  "w": 20,
+  "h": 20,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 20.0,
+  "vh": 20.0,
+  "texts": [],
+  "strokes": []
+ },
+ "catalog/category-selected": {
+  "name": "catalog / category (selected)",
+  "w": 180,
+  "h": 30,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 180.0,
+  "vh": 30.0,
+  "texts": [
+   {
+    "text": "Mixers",
+    "x": 12.0,
+    "y": 23.550003051757812,
+    "size": 13.0,
+    "fill": "rgb(235, 235, 235)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "3",
+    "x": 166.0,
+    "y": 22.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(110, 110, 110)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "catalog/category-hover": {
+  "name": "catalog / category (hover)",
+  "w": 180,
+  "h": 30,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 180.0,
+  "vh": 30.0,
+  "texts": [
+   {
+    "text": "Inputs",
+    "x": 12.0,
+    "y": 23.550003051757812,
+    "size": 13.0,
+    "fill": "rgb(185, 185, 185)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "5",
+    "x": 166.0,
+    "y": 22.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(110, 110, 110)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "catalog/category-empty": {
+  "name": "catalog / category (empty)",
+  "w": 180,
+  "h": 30,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 180.0,
+  "vh": 30.0,
+  "texts": [
+   {
+    "text": "Outputs",
+    "x": 12.0,
+    "y": 23.550003051757812,
+    "size": 13.0,
+    "fill": "rgb(90, 90, 90)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "0",
+    "x": 166.0,
+    "y": 22.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(110, 110, 110)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "catalog/divider": {
+  "name": "catalog / divider",
+  "w": 180,
+  "h": 9,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 180.0,
+  "vh": 9.0,
+  "texts": [],
+  "strokes": []
+ },
+ "catalog/module-preview-hover": {
+  "name": "catalog / module preview hover",
+  "w": 150,
+  "h": 262,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 150.0,
+  "vh": 262.0,
+  "texts": [],
+  "strokes": []
+ },
+ "catalog/decor-tile": {
+  "name": "catalog / decor tile",
+  "w": 120,
+  "h": 78,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 120.0,
+  "vh": 78.0,
+  "texts": [],
+  "strokes": []
+ },
+ "catalog/decor-tile-hover": {
+  "name": "catalog / decor tile hover",
+  "w": 120,
+  "h": 78,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 120.0,
+  "vh": 78.0,
+  "texts": [],
+  "strokes": []
+ },
+ "catalog/draw-your-own-tile": {
+  "name": "catalog / draw-your-own tile",
+  "w": 120,
+  "h": 78,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 120.0,
+  "vh": 78.0,
+  "texts": [
+   {
+    "text": "+",
+    "x": 54.5,
+    "y": 53.69999694824219,
+    "size": 22.0,
+    "fill": "rgb(150, 150, 150)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/gear-button": {
+  "name": "ui / gear-button",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [
+   {
+    "text": "\u2699",
+    "x": 9.0,
+    "y": 36.149993896484375,
+    "size": 24.0,
+    "fill": "rgb(180, 180, 180)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/gear-button-hover": {
+  "name": "ui / gear-button hover",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [
+   {
+    "text": "\u2699",
+    "x": 9.0,
+    "y": 36.149993896484375,
+    "size": 24.0,
+    "fill": "rgb(255, 255, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/gear-button-open": {
+  "name": "ui / gear-button open",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [
+   {
+    "text": "\u2699",
+    "x": 9.0,
+    "y": 36.149993896484375,
+    "size": 24.0,
+    "fill": "rgb(100, 200, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/file-button": {
+  "name": "ui / file-button",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [
+   {
+    "text": "\ud83d\udcbe",
+    "x": 6.0,
+    "y": 34.69999694824219,
+    "size": 22.0,
+    "fill": "rgb(180, 180, 180)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/file-button-hover": {
+  "name": "ui / file-button hover",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [
+   {
+    "text": "\ud83d\udcbe",
+    "x": 6.0,
+    "y": 34.69999694824219,
+    "size": 22.0,
+    "fill": "rgb(255, 255, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/file-button-open": {
+  "name": "ui / file-button open",
+  "w": 40,
+  "h": 40,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 40.0,
+  "vh": 40.0,
+  "texts": [
+   {
+    "text": "\ud83d\udcbe",
+    "x": 6.0,
+    "y": 34.69999694824219,
+    "size": 22.0,
+    "fill": "rgb(100, 200, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/file-menu-panel": {
+  "name": "ui / file-menu panel",
+  "w": 160,
+  "h": 144,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 160.0,
+  "vh": 144.0,
+  "texts": [
+   {
+    "text": "New",
+    "x": 16.0,
+    "y": 33.28334045410156,
+    "size": 14.0,
+    "fill": "rgb(220, 220, 220)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Save",
+    "x": 16.0,
+    "y": 65.28334045410156,
+    "size": 14.0,
+    "fill": "rgb(220, 220, 220)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Save As...",
+    "x": 16.0,
+    "y": 97.28334045410156,
+    "size": 14.0,
+    "fill": "rgb(220, 220, 220)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Load",
+    "x": 16.0,
+    "y": 129.28334045410156,
+    "size": 14.0,
+    "fill": "rgb(220, 220, 220)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/settings-panel": {
+  "name": "ui / settings panel",
+  "w": 200,
+  "h": 250,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 200.0,
+  "vh": 250.0,
+  "texts": [
+   {
+    "text": "Settings",
+    "x": 12.0,
+    "y": 27.283340454101562,
+    "size": 14.0,
+    "fill": "rgb(255, 255, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Cable Color",
+    "x": 12.0,
+    "y": 51.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(160, 160, 160)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Autosave",
+    "x": 12.0,
+    "y": 107.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(160, 160, 160)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "\u2713",
+    "x": 174.5,
+    "y": 108.44999694824219,
+    "size": 12.0,
+    "fill": "rgb(255, 255, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Cable Physics Tweaks",
+    "x": 50.0,
+    "y": 139.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(200, 200, 200)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   },
+   {
+    "text": "Effect sounds",
+    "x": 12.0,
+    "y": 173.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(200, 200, 200)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/swatch-selected": {
+  "name": "ui / swatch selected",
+  "w": 26,
+  "h": 26,
+  "ox": 1.0,
+  "oy": 1.0,
+  "vw": 28.0,
+  "vh": 28.0,
+  "texts": [],
+  "strokes": []
+ },
+ "ui/swatch-hover": {
+  "name": "ui / swatch hover",
+  "w": 24,
+  "h": 24,
+  "ox": 0.5,
+  "oy": 0.5,
+  "vw": 25.0,
+  "vh": 25.0,
+  "texts": [],
+  "strokes": []
+ },
+ "ui/toggle-on": {
+  "name": "ui / toggle on",
+  "w": 16,
+  "h": 16,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 16.0,
+  "vh": 16.0,
+  "texts": [
+   {
+    "text": "\u2713",
+    "x": 2.5,
+    "y": 16.449996948242188,
+    "size": 12.0,
+    "fill": "rgb(255, 255, 255)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/toggle-off": {
+  "name": "ui / toggle off",
+  "w": 16,
+  "h": 16,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 16.0,
+  "vh": 16.0,
+  "texts": [],
+  "strokes": []
+ },
+ "ui/wide-button": {
+  "name": "ui / wide button",
+  "w": 176,
+  "h": 24,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 176.0,
+  "vh": 24.0,
+  "texts": [
+   {
+    "text": "Cable Physics Tweaks",
+    "x": 38.0,
+    "y": 19.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(200, 200, 200)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ },
+ "ui/wide-button-hover": {
+  "name": "ui / wide button hover",
+  "w": 176,
+  "h": 24,
+  "ox": 0.0,
+  "oy": 0.0,
+  "vw": 176.0,
+  "vh": 24.0,
+  "texts": [
+   {
+    "text": "Cable Physics Tweaks",
+    "x": 38.0,
+    "y": 19.73333740234375,
+    "size": 11.0,
+    "fill": "rgb(200, 200, 200)",
+    "family": "sourcesanspro",
+    "weight": "400"
+   }
+  ],
+  "strokes": []
+ }
+}

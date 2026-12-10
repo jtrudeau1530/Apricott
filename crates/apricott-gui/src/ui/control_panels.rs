@@ -1,19 +1,16 @@
-//! Control Board, Hotkey Detector and Composite Controller panels.
+//! Control Board, Hotkey Detector, Composite Controller and A/B Router panels.
 
 use std::collections::HashMap;
 
-use apricott_common::control::{self, BoardState, CompositeConfig, HotkeyConfig};
+use apricott_common::control::{self, BoardState, CompositeConfig, HotkeyConfig, RouterConfig};
 use apricott_common::id::{JackId, ModuleId};
 use apricott_common::module::{jack_offset, ModuleType};
-use egui::{Color32, Pos2, Rect, Stroke, Vec2};
+use egui::{Color32, Pos2, Rect, Vec2};
 
 use super::module_widget::{capture_key, send_device};
 use super::panel;
+use crate::art;
 use crate::state::AppState;
-
-const AMBER: Color32 = Color32::from_rgb(255, 176, 72);
-const RED: Color32 = Color32::from_rgb(255, 96, 80);
-const GREEN: Color32 = Color32::from_rgb(120, 240, 120);
 
 // ---- board ----
 
@@ -98,32 +95,18 @@ fn paint_slider(p: &egui::Painter, l: &StripLayout, level: f32, locked: bool, sc
     let t = |c| panel::tinted(c, tint);
     let [top, bot] = l.track;
     let slot = Rect::from_min_max(Pos2::new(top.x - 2.0 * scale, top.y - 4.0 * scale), Pos2::new(top.x + 2.0 * scale, bot.y + 4.0 * scale));
-    p.rect_filled(slot, 2.0 * scale, t(Color32::from_rgb(16, 17, 21)));
+    art::draw9(p, "fader/slot", slot, scale, [0.0, 2.0, 0.0, 2.0], tint);
     let y_of = |pos: f32| bot.y + (top.y - bot.y) * pos;
     for (db, label) in [(12.0, "+12"), (9.0, "+9"), (6.0, "+6"), (3.0, "+3"), (0.0, "0"), (-5.0, "-5"), (-10.0, "-10"), (-15.0, "-15"), (-20.0, "-20"), (-30.0, "-30"), (-40.0, "-40"), (-50.0, "-50")] {
         let y = y_of(db_to_pos(db));
-        let unity = db == 0.0;
-        p.line_segment(
-            [Pos2::new(top.x - (if unity { 13.0 } else { 9.0 }) * scale, y), Pos2::new(top.x - 4.0 * scale, y)],
-            Stroke::new((0.6 * scale).max(1.0), t(if unity { AMBER } else { Color32::from_gray(120) })),
-        );
+        let (name, len) = if db == 0.0 { ("fader/tick-unity", 9.0) } else { ("fader/tick", 5.0) };
+        let r = Rect::from_min_size(Pos2::new(top.x - (4.0 + len) * scale, y - 0.5 * scale), Vec2::new(len, 1.0) * scale);
+        art::draw(p, name, r, tint);
         p.text(Pos2::new(top.x - 15.0 * scale, y), egui::Align2::RIGHT_CENTER, label, egui::FontId::proportional(5.0 * scale), t(Color32::from_gray(170)));
     }
     p.text(Pos2::new(top.x - 15.0 * scale, bot.y), egui::Align2::RIGHT_CENTER, "-inf", egui::FontId::proportional(5.0 * scale), t(Color32::from_gray(170)));
-    // cap
     let cap = cap_rect(l, level, scale);
-    p.rect_filled(cap.translate(Vec2::new(0.0, 1.5 * scale)), 2.0 * scale, t(Color32::from_black_alpha(120)));
-    let body = if locked { Color32::from_rgb(70, 64, 54) } else { Color32::from_rgb(96, 102, 116) };
-    p.rect_filled(cap, 2.0 * scale, t(body));
-    p.rect_stroke(cap, 2.0 * scale, Stroke::new((0.5 * scale).max(1.0), t(Color32::from_rgb(30, 32, 38))), egui::StrokeKind::Inside);
-    for k in [-1.0, 1.0] {
-        let y = cap.center().y + k * 2.6 * scale;
-        p.line_segment([Pos2::new(cap.min.x + 3.0 * scale, y), Pos2::new(cap.max.x - 3.0 * scale, y)], Stroke::new((0.5 * scale).max(1.0), t(Color32::from_rgb(60, 64, 74))));
-    }
-    p.line_segment(
-        [Pos2::new(cap.min.x + 2.0 * scale, cap.center().y), Pos2::new(cap.max.x - 2.0 * scale, cap.center().y)],
-        Stroke::new((0.8 * scale).max(1.0), t(if locked { AMBER } else { Color32::from_gray(230) })),
-    );
+    art::draw(p, if locked { "fader/cap-locked" } else { "fader/cap" }, cap, tint);
 }
 
 // static parts of a strip, also used for the preview
@@ -134,11 +117,11 @@ fn paint_strip(p: &egui::Painter, l: &StripLayout, s: &StripView, scale: f32, ti
     panel::draw_lcd_window(p, l.db_lcd, scale, tint);
     super::lcd::draw(p, l.db_lcd, &control::db_text(s.level), time);
     if let Some(r) = l.mute {
-        panel::draw_button(p, r, scale, s.mute || s.mute_held, s.mute, RED, "MUTE", tint);
+        panel::draw_button(p, r, scale, s.mute || s.mute_held, s.mute, true, "MUTE", tint);
     }
     for (i, r) in l.profiles.iter().enumerate() {
         let active = s.active == i as u8;
-        panel::draw_button(p, *r, scale, active || s.profile_held == Some(i), active, AMBER, &(i + 1).to_string(), tint);
+        panel::draw_button(p, *r, scale, active || s.profile_held == Some(i), active, false, &(i + 1).to_string(), tint);
     }
 }
 
@@ -307,7 +290,7 @@ fn small_text(p: &egui::Painter, at: Pos2, s: f32, text: &str, col: Color32) {
 // returns (clicked, right-clicked, hovered)
 fn key_button(ui: &mut egui::Ui, p: &egui::Painter, id: egui::Id, r: Rect, s: f32, capturing: bool, legend: &str, hover: &str) -> (bool, bool, bool) {
     let resp = ui.interact(r, id, egui::Sense::click());
-    panel::draw_button(p, r, s, capturing || resp.is_pointer_button_down_on(), capturing, AMBER, legend, Color32::WHITE);
+    panel::draw_button(p, r, s, capturing || resp.is_pointer_button_down_on(), capturing, false, legend, Color32::WHITE);
     let hovered = resp.hovered();
     let (c, rc) = (resp.clicked(), resp.secondary_clicked());
     resp.on_hover_text(hover);
@@ -324,7 +307,7 @@ pub fn draw_detector(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut App
     let on = state.switches_on.contains(&uid);
     let capturing = state.capturing_key == Some((module_id, 0));
     let time = ui.ctx().input(|i| i.time);
-    let art = |x: f32, y: f32| panel::art(rect, x, y);
+    let art_pos = |x: f32, y: f32| panel::art_pos(rect, x, y);
 
     // hotkey display, click to set a new one
     let lcd = super::lcd::lcd_rect(rect);
@@ -341,7 +324,7 @@ pub fn draw_detector(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut App
     lr.on_hover_text("Click, then press the hotkey (Esc cancels)");
 
     // SET and the mode switch, right-click SET clears
-    let set = Rect::from_center_size(art(17.0, 40.0), Vec2::new(30.0, 14.0) * s);
+    let set = Rect::from_center_size(art_pos(17.0, 40.0), Vec2::new(30.0, 14.0) * s);
     let (c, rc, _) = key_button(ui, painter, egui::Id::new(("det_set", module_id)), set, s, capturing, "SET", "Set the hotkey (right-click: clear)");
     if c || lcd_clicked {
         state.capturing_key = if capturing { None } else { Some((module_id, 0)) };
@@ -349,39 +332,39 @@ pub fn draw_detector(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut App
     if rc {
         cfg.combo.clear();
     }
-    let mode = Rect::from_center_size(art(47.0, 40.0), Vec2::new(30.0, 14.0) * s);
+    let mode = Rect::from_center_size(art_pos(47.0, 40.0), Vec2::new(30.0, 14.0) * s);
     let mr = ui.interact(mode, egui::Id::new(("det_mode", module_id)), egui::Sense::click());
-    panel::draw_button(painter, mode, s, mr.is_pointer_button_down_on(), true, AMBER, if cfg.hold { "HOLD" } else { "TOGGLE" }, Color32::WHITE);
+    panel::draw_button(painter, mode, s, mr.is_pointer_button_down_on(), true, false, if cfg.hold { "HOLD" } else { "TOGGLE" }, Color32::WHITE);
     if mr.clicked() {
         cfg.hold = !cfg.hold;
     }
     mr.on_hover_text("Toggle: each press switches on/off (push on, push off). Hold: on while the key is held.");
-    small_text(painter, art(32.0, 50.0), s, "MODE", Color32::from_gray(150));
+    small_text(painter, art_pos(32.0, 50.0), s, "MODE", Color32::from_gray(150));
 
     // DECAY is for hold mode
     let dim = Color32::from_rgba_unmultiplied(255, 255, 255, 110);
     let decay_tint = if cfg.hold { Color32::WHITE } else { dim };
     if let Some(v) = knob(
-        ui, painter, egui::Id::new(("det_decay", module_id)), art(16.0, 88.0), 10.0 * s, cfg.decay_ms / control::DECAY_MAX_MS, 0.0, false, s, decay_tint,
+        ui, painter, egui::Id::new(("det_decay", module_id)), art_pos(16.0, 88.0), 10.0 * s, cfg.decay_ms / control::DECAY_MAX_MS, 0.0, false, s, decay_tint,
         "Decay (hold mode): stays on this long after the key is released. Double-click: 0",
     ) {
         cfg.decay_ms = (v * control::DECAY_MAX_MS / 10.0).round() * 10.0;
     }
     if let Some(v) = knob(
-        ui, painter, egui::Id::new(("det_fade", module_id)), art(48.0, 88.0), 10.0 * s, cfg.fade_ms / control::FADE_MAX_MS, 0.0, false, s, Color32::WHITE,
+        ui, painter, egui::Id::new(("det_fade", module_id)), art_pos(48.0, 88.0), 10.0 * s, cfg.fade_ms / control::FADE_MAX_MS, 0.0, false, s, Color32::WHITE,
         "Fade: a mute this drives fades out/in over this time. Double-click: 0",
     ) {
         cfg.fade_ms = (v * control::FADE_MAX_MS / 10.0).round() * 10.0;
     }
     let lab = Color32::from_gray(190);
-    small_text(painter, art(16.0, 101.0), s, "DECAY", panel::tinted(lab, decay_tint));
-    small_text(painter, art(16.0, 107.0), s, &format!("{:.0} ms", cfg.decay_ms), panel::tinted(Color32::from_gray(150), decay_tint));
-    small_text(painter, art(48.0, 101.0), s, "FADE", lab);
-    small_text(painter, art(48.0, 107.0), s, &format!("{:.0} ms", cfg.fade_ms), Color32::from_gray(150));
+    small_text(painter, art_pos(16.0, 101.0), s, "DECAY", panel::tinted(lab, decay_tint));
+    small_text(painter, art_pos(16.0, 107.0), s, &format!("{:.0} ms", cfg.decay_ms), panel::tinted(Color32::from_gray(150), decay_tint));
+    small_text(painter, art_pos(48.0, 101.0), s, "FADE", lab);
+    small_text(painter, art_pos(48.0, 107.0), s, &format!("{:.0} ms", cfg.fade_ms), Color32::from_gray(150));
 
     // signal light
-    let led = art(32.0, 126.0);
-    painter.circle_filled(led, 4.0 * s, if on { GREEN } else { Color32::from_rgb(40, 60, 40) });
+    let led = art_pos(32.0, 126.0);
+    art::draw_centered(painter, if on { "led/green-on" } else { "led/off" }, led, s, Color32::WHITE);
     small_text(painter, led + Vec2::new(0.0, 5.0 * s), s, "OUT", Color32::from_gray(150));
 
     if let Some(combo) = capture_key(ui, state, module_id, 0) {
@@ -400,25 +383,25 @@ pub fn draw_composite(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut Ap
     let orig = CompositeConfig::parse(&raw);
     let mut cfg = orig.clone();
     let time = ui.ctx().input(|i| i.time);
-    let art = |x: f32, y: f32| panel::art(rect, x, y);
+    let art_pos = |x: f32, y: f32| panel::art_pos(rect, x, y);
 
     // double-click = 0
     if let Some(v) = knob(
-        ui, painter, egui::Id::new(("comp_dial", module_id)), art(32.0, 62.0), 20.0 * s, control::composite_to_pos(cfg.value), 0.5, true, s, Color32::WHITE,
+        ui, painter, egui::Id::new(("comp_dial", module_id)), art_pos(32.0, 62.0), 20.0 * s, control::composite_to_pos(cfg.value), 0.5, true, s, Color32::WHITE,
         "Drag up/down to turn; double-click for 0",
     ) {
         cfg.value = ((v * 2.0 - 1.0) * 100.0).round() / 100.0;
     }
     for (v, label) in [(0.0, "-1"), (0.5, "0"), (1.0, "+1")] {
         let a = (-225.0_f32 + 270.0 * v).to_radians();
-        painter.text(art(32.0, 62.0) + Vec2::new(a.cos(), a.sin()) * 31.0 * s, egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(5.0 * s), Color32::from_gray(170));
+        painter.text(art_pos(32.0, 62.0) + Vec2::new(a.cos(), a.sin()) * 31.0 * s, egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(5.0 * s), Color32::from_gray(170));
     }
 
     // UP / DN / RST, also pressed by the input under each
     for (button, (x, legend, what)) in [(13.0, "UP", "Step up"), (32.0, "DN", "Step down"), (51.0, "RST", "Reset to 0")].into_iter().enumerate() {
-        let r = Rect::from_center_size(art(x, 106.0), Vec2::new(17.0, 13.0) * s);
+        let r = Rect::from_center_size(art_pos(x, 106.0), Vec2::new(17.0, 13.0) * s);
         let resp = ui.interact(r, egui::Id::new(("comp_btn", module_id, button)), egui::Sense::click());
-        panel::draw_button(painter, r, s, resp.is_pointer_button_down_on(), false, AMBER, legend, Color32::WHITE);
+        panel::draw_button(painter, r, s, resp.is_pointer_button_down_on(), false, false, legend, Color32::WHITE);
         if resp.clicked() {
             cfg.press(button as u8);
         }
@@ -428,16 +411,34 @@ pub fn draw_composite(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut Ap
     // STEP = change per press
     let frac = (cfg.step - control::STEP_MIN) / (control::STEP_MAX - control::STEP_MIN);
     if let Some(v) = knob(
-        ui, painter, egui::Id::new(("comp_step", module_id)), art(32.0, 152.0), 7.0 * s, frac, (0.1 - control::STEP_MIN) / (control::STEP_MAX - control::STEP_MIN), false, s,
+        ui, painter, egui::Id::new(("comp_step", module_id)), art_pos(32.0, 152.0), 7.0 * s, frac, (0.1 - control::STEP_MIN) / (control::STEP_MAX - control::STEP_MIN), false, s,
         Color32::WHITE, "Step: how far each UP / DN press moves the value. Double-click: 0.10",
     ) {
         cfg.step = ((control::STEP_MIN + v * (control::STEP_MAX - control::STEP_MIN)) * 100.0).round() / 100.0;
     }
-    small_text(painter, art(32.0, 161.0), s, &format!("STEP {:.2}", cfg.step), Color32::from_gray(190));
+    small_text(painter, art_pos(32.0, 161.0), s, &format!("STEP {:.2}", cfg.step), Color32::from_gray(190));
 
     super::lcd::draw(painter, super::lcd::lcd_rect(rect), &control::value_text(cfg.value), time);
 
     if cfg != orig {
         send_device(state, module_id, cfg.to_json());
     }
+}
+
+// ---- a/b router ----
+
+pub fn draw_router(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppState, module_id: ModuleId, rect: Rect) {
+    let Some(raw) = state.modules.get(module_id).map(|m| m.device_name.clone()) else { return };
+    let mut cfg = RouterConfig::parse(&raw);
+    let time = ui.ctx().input(|i| i.time);
+
+    // the selected side, click to flip
+    let lcd = super::lcd::lcd_rect(rect);
+    super::lcd::draw(painter, lcd, if cfg.b { "B" } else { "A" }, time);
+    let lr = ui.interact(lcd, egui::Id::new(("router_lcd", module_id)), egui::Sense::click());
+    if lr.clicked() {
+        cfg.b = !cfg.b;
+        send_device(state, module_id, cfg.to_json());
+    }
+    lr.on_hover_text("Which output IN goes to (A or B). Click, or send an on signal into TOGGLE, to flip");
 }

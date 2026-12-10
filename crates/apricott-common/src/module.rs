@@ -29,6 +29,8 @@ pub enum AudioKind {
     HotkeyDetector,
     /// Composite Controller: a -1..+1 control signal (6 outputs).
     CompositeController,
+    /// A/B Router: passes the control signal at IN to output A or B.
+    AbRouter,
     /// Stream Deck + (the hardware): status, current page, brightness.
     StreamDeck,
     /// One page of the Stream Deck: 8 keys, 4 dials, 4 strip sections.

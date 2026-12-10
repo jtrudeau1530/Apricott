@@ -3,6 +3,7 @@
 use apricott_common::id::{JackId, ModuleId};
 use apricott_common::module::{overlaps_sized, snap, GRID, MODULE_H, MODULE_W};
 
+use crate::art;
 use crate::cable;
 use crate::rack::background;
 use crate::rack::grid::BASE_SCALE;
@@ -14,7 +15,6 @@ use crate::ui::{cable_overlay, decor_ui, module_widget};
 const JACK_SNAP_RADIUS: f32 = 18.0;
 // module line-up snap distance, base px
 const ALIGN_RADIUS: f32 = 10.0;
-const SELECTED_OUTLINE: egui::Color32 = egui::Color32::from_rgb(240, 170, 90);
 
 pub fn draw(ctx: &egui::Context, state: &mut AppState) {
     egui::CentralPanel::default()
@@ -102,7 +102,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 if r.intersects(rect) {
                     module_widget::draw_module(ui, &painter, state, *module_id, r);
                     if state.selected.contains(module_id) {
-                        painter.rect_stroke(r.expand(2.0), 4.0, egui::Stroke::new(2.0_f32, SELECTED_OUTLINE), egui::StrokeKind::Outside);
+                        draw_selected(&painter, r);
                     }
                 }
             }
@@ -129,9 +129,11 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                         .iter()
                         .filter_map(|id| state.modules.get(*id).map(|m| (*id, [m.pos[0] + d[0], m.pos[1] + d[1]])))
                         .collect();
+                    // modules don't land on modules or clips
+                    let clips = state.decor.clip_boxes();
                     let blocked = moves.iter().any(|(id, p)| {
                         let sz = size_of(state, *id);
-                        others.iter().any(|(o, osz)| overlaps_sized(*o, *osz, *p, sz))
+                        others.iter().chain(&clips).any(|(o, osz)| overlaps_sized(*o, *osz, *p, sz))
                     });
                     Some((moves, blocked, None))
                 }
@@ -142,18 +144,20 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                     let (target, g, t) = align(raw, sz, &others);
                     guides = g;
                     aligned_to = t;
-                    let blocked = others.iter().any(|(o, osz)| overlaps_sized(*o, *osz, target, sz));
+                    let clips = state.decor.clip_boxes();
+                    let blocked = others.iter().chain(&clips).any(|(o, osz)| overlaps_sized(*o, *osz, target, sz));
                     Some((vec![], blocked, Some((target, sz))))
                 }
                 DragState::Idle => None,
             });
             if let Some((moves, blocked, new_at)) = landing.as_ref().filter(|_| !hovering_trash) {
-                let col = if *blocked { theme::SLOT_GLOW_OCCUPIED } else { theme::SLOT_GLOW };
+                let glow_at = |name: &str, r: egui::Rect| draw_slot_glow(&painter, name, r, state.rack.scale);
+                let glow = if *blocked { "rack/slot-glow-occupied" } else { "rack/slot-glow-free" };
                 for (p, sz) in moves.iter().map(|(id, p)| (*p, size_of(state, *id))).chain(*new_at) {
-                    painter.rect_filled(state.rack.module_rect(p, sz, origin), 4.0, col);
+                    glow_at(glow, state.rack.module_rect(p, sz, origin));
                 }
                 for (p, sz) in &aligned_to {
-                    painter.rect_stroke(state.rack.module_rect(*p, *sz, origin).expand(2.0), 4.0, egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(120, 200, 255)), egui::StrokeKind::Outside);
+                    glow_at("rack/drop-preview", state.rack.module_rect(*p, *sz, origin));
                 }
                 for [a, b] in &guides {
                     let (a, b) = (origin + a.to_vec2() * state.rack.scale, origin + b.to_vec2() * state.rack.scale);
@@ -212,7 +216,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                     let Some((p, sz)) = state.modules.get(id).map(|m| (m.pos, m.size)) else { continue };
                     let r = state.rack.module_rect(p, sz, origin).translate(d);
                     module_widget::draw_module(ui, &painter, state, id, r);
-                    painter.rect_stroke(r.expand(2.0), 4.0, egui::Stroke::new(2.0_f32, SELECTED_OUTLINE), egui::StrokeKind::Outside);
+                    draw_selected(&painter, r);
                 }
             }
             if let (Some(pos), DragState::DraggingFromCatalog { module_type, .. }) = (cursor_pos, &state.drag_state) {
@@ -223,26 +227,29 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
             let cable_painter = ui.painter().clone().with_layer_id(cable_layer).with_clip_rect(rect);
             // clicking the canvas can raise it above the cables otherwise
             ctx.move_to_top(cable_layer);
+            // clip teeth draw over the cables, a cable in the hand over those
+            let clip_layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("decor_clip_layer"));
+            ctx.set_sublayer(cable_layer, clip_layer);
+            let clip_painter = ui.painter().clone().with_layer_id(clip_layer).with_clip_rect(rect);
             decor_ui::compute_routes(state, origin, cursor_pos);
             decor_ui::draw_clip_bases(&cable_painter, state, origin);
-            cable_overlay::draw(&cable_painter, state, origin);
+            decor_ui::draw_over(&clip_painter, state, origin, cursor_pos);
+            cable_overlay::draw(&cable_painter, &clip_painter, state, origin);
             if state.cables_hidden {
                 draw_partner_jacks(&cable_painter, state, origin);
             }
-
-            // clips draw over the cables
-            let clip_layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("decor_clip_layer"));
-            ctx.set_sublayer(cable_layer, clip_layer);
-            decor_ui::draw_over(&ui.painter().clone().with_layer_id(clip_layer).with_clip_rect(rect), state, origin, cursor_pos);
+            // a decor drag that can't land glows red too
+            if !hovering_trash {
+                decor_ui::draw_move_blocked(&painter, &clip_painter, state, origin);
+            }
 
             if module_dragging || decor_moving {
                 let size = if hovering_trash { theme::TRASH_ZONE_HOVER_SIZE } else { theme::TRASH_ZONE_SIZE };
-                let color = if hovering_trash { theme::TRASH_ZONE_HOVER_COLOR } else { theme::TRASH_ZONE_COLOR };
                 let trash = egui::Rect::from_min_size(
                     egui::pos2(rect.max.x - size - trash_margin, rect.max.y - size - trash_margin),
                     egui::vec2(size, size),
                 );
-                painter.rect_filled(trash, 8.0, color);
+                art::draw(&painter, if hovering_trash { "trash/hover" } else { "trash/normal" }, trash, egui::Color32::WHITE);
                 painter.text(
                     trash.center(),
                     egui::Align2::CENTER_CENTER,
@@ -254,8 +261,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
 
             if let (Some(start), Some(pos)) = (state.box_select, cursor_pos) {
                 let b = egui::Rect::from_two_pos(start, pos);
-                painter.rect_filled(b, 2.0, egui::Color32::from_rgba_unmultiplied(120, 200, 255, 30));
-                painter.rect_stroke(b, 2.0, egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(120, 200, 255)), egui::StrokeKind::Inside);
+                art::draw9(&painter, "rack/box-select", b, 1.0, [3.0; 4], egui::Color32::WHITE);
             }
 
             let released = ctx.input(|i| i.pointer.any_released());
@@ -402,6 +408,17 @@ fn fit_view(state: &mut AppState, rect: egui::Rect) {
     state.rack_pan = egui::vec2(left - b.min.x * scale, top - b.min.y * scale);
 }
 
+// stays 2 px outside the module at any zoom
+fn draw_selected(p: &egui::Painter, r: egui::Rect) {
+    art::draw9(p, "rack/selected-outline", r.expand(2.0), 1.0, [6.0; 4], egui::Color32::WHITE);
+}
+
+/// Slot glow around a module rect.
+pub fn draw_slot_glow(p: &egui::Painter, name: &str, r: egui::Rect, scale: f32) {
+    // zoomed far out the glow corners stop shrinking
+    art::draw9(p, name, r, scale.max(0.5), [6.0; 4], egui::Color32::WHITE);
+}
+
 /// Cable colour picker.
 pub fn draw_color_popup(ctx: &egui::Context, state: &mut AppState) {
     let Some((ids, at)) = state.color_popup.clone() else { return };
@@ -413,10 +430,9 @@ pub fn draw_color_popup(ctx: &egui::Context, state: &mut AppState) {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.label(if ids.len() > 1 { "Cable colour (pair)" } else { "Cable colour" });
                 ui.horizontal(|ui| {
-                    for (i, &(edge, mid, _)) in theme::CABLE_COLORS.iter().enumerate() {
+                    for (i, name) in theme::COLOR_NAMES.iter().enumerate() {
                         let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click());
-                        ui.painter().circle_filled(r.center(), 10.0, edge);
-                        ui.painter().circle_filled(r.center(), 8.0, mid);
+                        art::draw_centered(ui.painter(), &format!("cable-colour-swatch/{name}"), r.center(), 1.0, egui::Color32::WHITE);
                         if resp.hovered() {
                             ui.painter().circle_stroke(r.center(), 11.0, egui::Stroke::new(1.5_f32, egui::Color32::WHITE));
                         }
@@ -491,7 +507,7 @@ fn keyboard(ctx: &egui::Context, state: &mut AppState) {
     }
     let typing = ctx.wants_keyboard_input();
     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::S)) {
-        state.save_current();
+        state.save_current(ctx.input(|i| i.time));
     }
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         if state.decor.tool.is_some() || state.decor.drag.is_some() {
@@ -559,7 +575,8 @@ fn keyboard(ctx: &egui::Context, state: &mut AppState) {
                 let c = state.rack.to_canvas(p, state.rack_origin);
                 [crate::decor::snap1(c[0]), crate::decor::snap1(c[1])]
             });
-            state.decor.paste(&items, at);
+            let modules: Vec<([i32; 2], [i32; 2])> = state.modules.values().map(|m| (m.pos, m.size)).collect();
+            state.decor.paste(&items, at, &modules);
             state.selected.clear();
         } else {
             paste_clipboard(state, cursor);
@@ -621,7 +638,9 @@ fn paste_clipboard(state: &mut AppState, cursor: Option<egui::Pos2>) {
     let types: Vec<Option<apricott_common::module::ModuleType>> = mods.iter().map(|(t, ..)| crate::registry::find_module_type(t)).collect();
     // at the pointer, else near the origin, then shifted right until clear
     let base = cursor.map(|p| snap(state.rack.to_canvas(p, state.rack_origin))).unwrap_or([GRID * 2, GRID * 2]);
-    let taken: Vec<([i32; 2], [i32; 2])> = state.modules.values().map(|m| (m.pos, m.size)).collect();
+    // clear of modules and clips
+    let mut taken: Vec<([i32; 2], [i32; 2])> = state.modules.values().map(|m| (m.pos, m.size)).collect();
+    taken.extend(state.decor.clip_boxes());
     let fits = |b: [i32; 2]| {
         mods.iter().zip(&types).all(|((_, off, ..), t)| {
             let sz = t.as_ref().map(|t| t.size).unwrap_or([MODULE_W, MODULE_H]);

@@ -1,4 +1,5 @@
 use apricott_common::profile::{self, Profile};
+use crate::art;
 use crate::state::{AppState, ProfileDialogMode};
 
 pub fn draw(ctx: &egui::Context, state: &mut AppState) {
@@ -18,12 +19,14 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 egui::Sense::click(),
             );
 
-            let btn_bg = if btn_response.hovered() || state.file_menu_open {
-                egui::Color32::from_rgba_unmultiplied(60, 65, 75, 220)
+            let btn_art = if state.file_menu_open {
+                "ui/file-button-open"
+            } else if btn_response.hovered() {
+                "ui/file-button-hover"
             } else {
-                egui::Color32::from_rgba_unmultiplied(40, 42, 48, 200)
+                "ui/file-button"
             };
-            ui.painter().rect_filled(btn_rect, 8.0, btn_bg);
+            art::draw(ui.painter(), btn_art, btn_rect, egui::Color32::WHITE);
 
             let icon_color = if state.file_menu_open {
                 egui::Color32::from_rgb(100, 200, 255)
@@ -130,7 +133,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                 state.clear_for_new(8, 2);
                             }
                         }
-                        "save" => state.save_current(),
+                        "save" => state.save_current(ui.input(|i| i.time)),
                         "save_as" => {
                             state.profile_list = profile::list_profiles();
                             state.profile_save_name.clear();

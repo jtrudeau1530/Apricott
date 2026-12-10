@@ -152,7 +152,7 @@ fn load_module_toml(dir: &Path) -> Result<ModuleType, String> {
         jack_defs.push(JackDef {
             kind: JackKind::Output,
             label: String::new(),
-            offset: [size[0] as f32 * apricott_common::module::PANEL_ART_W / apricott_common::module::MODULE_W as f32, 24.0],
+            offset: [size[0] as f32 * apricott_common::module::PANEL_ART_W / apricott_common::module::MODULE_W as f32, 28.0],
             jack_id: apricott_common::control::DATA_JACK,
             jack_style: 2,
             signal: SignalKind::Data,
@@ -173,6 +173,7 @@ fn load_module_toml(dir: &Path) -> Result<ModuleType, String> {
         Some("control_board") => AudioKind::ControlBoard,
         Some("hotkey_detector") => AudioKind::HotkeyDetector,
         Some("composite_controller") => AudioKind::CompositeController,
+        Some("ab_router") => AudioKind::AbRouter,
         Some("stream_deck") => AudioKind::StreamDeck,
         Some("deck_page") => AudioKind::DeckPage,
         Some("passthrough") | None => AudioKind::Passthrough,

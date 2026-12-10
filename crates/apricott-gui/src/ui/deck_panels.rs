@@ -9,6 +9,7 @@ use egui::{Color32, Pos2, Rect, Stroke, Vec2};
 
 use super::module_widget::send_device;
 use super::panel;
+use crate::art;
 use crate::state::AppState;
 
 const AMBER: Color32 = Color32::from_rgb(255, 176, 72);
@@ -54,7 +55,7 @@ pub fn draw_deck(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppStat
     let orig = DeckCfg::parse(&raw);
     let mut cfg = orig.clone();
     let time = ui.ctx().input(|i| i.time);
-    let art = |x: f32, y: f32| panel::art(rect, x, y);
+    let art_pos = |x: f32, y: f32| panel::art_pos(rect, x, y);
 
     // which deck, click to pick a plugged-in one
     let short = |serial: &str| if serial.is_empty() { "CHOOSE DECK".to_string() } else { format!("SD+ {serial}") };
@@ -89,8 +90,8 @@ pub fn draw_deck(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppStat
     let all = pages(state, uid);
     let shown = shown_page(state, uid);
     let name = shown.and_then(|u| all.iter().find(|(p, _)| *p == u)).map(|(_, n)| n.clone()).unwrap_or_else(|| "NO PAGES".into());
-    painter.text(art(32.0, 32.0), egui::Align2::CENTER_CENTER, "SHOWING", egui::FontId::proportional(5.0 * s), Color32::from_gray(150));
-    let lcd = Rect::from_center_size(art(32.0, 44.0), Vec2::new(124.0, 14.0) * s);
+    painter.text(art_pos(32.0, 32.0), egui::Align2::CENTER_CENTER, "SHOWING", egui::FontId::proportional(5.0 * s), Color32::from_gray(150));
+    let lcd = Rect::from_center_size(art_pos(32.0, 44.0), Vec2::new(124.0, 14.0) * s);
     panel::draw_lcd_window(painter, lcd, s, Color32::WHITE);
     super::lcd::draw(painter, lcd, &name, time);
     let resp = ui.interact(lcd, egui::Id::new(("deck_page_pick", module_id)), egui::Sense::click());
@@ -112,14 +113,14 @@ pub fn draw_deck(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppStat
 
     // brightness
     let frac = cfg.brightness as f32 / 100.0;
-    panel::draw_knob(painter, art(32.0, 92.0), 14.0 * s, frac, false, s, Color32::WHITE);
-    let kr = ui.interact(Rect::from_center_size(art(32.0, 92.0), Vec2::splat(34.0 * s)), egui::Id::new(("deck_bright", module_id)), egui::Sense::drag());
+    panel::draw_knob(painter, art_pos(32.0, 92.0), 14.0 * s, frac, false, s, Color32::WHITE);
+    let kr = ui.interact(Rect::from_center_size(art_pos(32.0, 92.0), Vec2::splat(34.0 * s)), egui::Id::new(("deck_bright", module_id)), egui::Sense::drag());
     if kr.dragged() {
         cfg.brightness = ((frac - kr.drag_delta().y * 0.005).clamp(0.05, 1.0) * 100.0).round() as u8;
     }
     kr.on_hover_text("Brightness: drag up/down");
-    painter.text(art(32.0, 106.0), egui::Align2::CENTER_TOP, format!("BRIGHTNESS {}%", cfg.brightness), egui::FontId::proportional(5.0 * s), Color32::from_gray(190));
-    painter.text(art(32.0, 130.0), egui::Align2::CENTER_TOP, format!("{} PAGE{}", all.len(), if all.len() == 1 { "" } else { "S" }), egui::FontId::proportional(5.0 * s), Color32::from_gray(150));
+    painter.text(art_pos(32.0, 106.0), egui::Align2::CENTER_TOP, format!("BRIGHTNESS {}%", cfg.brightness), egui::FontId::proportional(5.0 * s), Color32::from_gray(190));
+    painter.text(art_pos(32.0, 130.0), egui::Align2::CENTER_TOP, format!("{} PAGE{}", all.len(), if all.len() == 1 { "" } else { "S" }), egui::FontId::proportional(5.0 * s), Color32::from_gray(150));
 
     if cfg != orig {
         send_device(state, module_id, cfg.to_json());
@@ -154,20 +155,16 @@ fn page_layout(jacks: &[(u8, [f32; 2])], rect: Rect, s: f32) -> PageLayout {
 // key tile, lit when on
 fn paint_key(p: &egui::Painter, r: Rect, s: f32, label: &str, on: bool, page: bool, tint: Color32) {
     let t = |c| panel::tinted(c, tint);
-    let (bg, fg) = if on {
-        (Color32::from_rgb(120, 74, 24), Color32::from_rgb(255, 236, 200))
+    let (name, fg) = if on {
+        ("deck/key-on", Color32::from_rgb(255, 236, 200))
     } else if page {
-        (Color32::from_rgb(34, 44, 62), Color32::from_rgb(200, 215, 235))
+        ("deck/key-page", Color32::from_rgb(200, 215, 235))
     } else {
-        (Color32::from_rgb(22, 24, 28), Color32::from_gray(200))
+        ("deck/key", Color32::from_gray(200))
     };
-    p.rect_filled(r.expand(1.5 * s), 4.0 * s, t(Color32::from_rgb(14, 15, 18)));
-    p.rect_filled(r, 3.0 * s, t(bg));
+    art::draw9(p, name, r, s, [6.0, 6.0, 6.0, 7.0], tint);
     let galley = p.layout(label.to_string(), egui::FontId::proportional(7.5 * s), t(fg), r.width() - 4.0 * s);
     p.galley(r.center() - galley.size() / 2.0, galley, t(fg));
-    if page {
-        p.line_segment([Pos2::new(r.center().x - 10.0 * s, r.max.y - 5.0 * s), Pos2::new(r.center().x + 10.0 * s, r.max.y - 5.0 * s)], Stroke::new(1.5 * s, t(Color32::from_rgb(110, 140, 190))));
-    }
 }
 
 fn paint_section(p: &egui::Painter, r: Rect, s: f32, title: &str, value: &str, level: Option<f32>, marker: Option<f32>, tint: Color32) {

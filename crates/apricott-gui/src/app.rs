@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use eframe::CreationContext;
 use apricott_common::ipc::ServerMessage;
+use crate::art;
 use crate::ipc_client::IpcClient;
 use crate::registry;
 use crate::state::AppState;
@@ -48,7 +49,8 @@ impl ApricottApp {
             state.zoom_target = z;
             state.fit_view_pending = false;
         }
-        state.assets_error = assets_error;
+        // art missing counts as an assets error
+        state.assets_error = assets_error.or_else(|| art::missing().map(String::from));
 
         // without assets the rack can't show modules: don't touch the service
         if state.assets_error.is_none() {

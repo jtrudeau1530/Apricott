@@ -3,9 +3,11 @@
 use std::collections::HashMap;
 
 use apricott_common::id::{CableId, JackId, ModuleId};
-use apricott_common::module::{GRID, MODULE_H, MODULE_W};
+use apricott_common::module::{overlaps_sized, GRID, MODULE_H, MODULE_W};
 use egui::{Color32, Pos2, Rect, Stroke};
 use serde::{Deserialize, Serialize};
+
+use crate::art;
 
 // ---- model ----
 
@@ -33,6 +35,8 @@ pub const AREA_COLORS: [Color32; 6] = [
     Color32::from_rgb(132, 112, 172), // violet
     Color32::from_rgb(84, 150, 150),  // teal
 ];
+/// Art of each area colour.
+pub const AREA_ART: [&str; AREA_COLORS.len()] = ["area/slate", "area/sage", "area/amber", "area/rose", "area/violet", "area/teal"];
 
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 pub struct Decor {
@@ -62,6 +66,10 @@ pub const NOTE_COLORS: [[u8; 3]; 8] = [
     [242, 242, 236],
     [52, 54, 60],
 ];
+/// Art of each note colour.
+pub const NOTE_ART: [&str; NOTE_COLORS.len()] = ["note/yellow", "note/pink", "note/blue", "note/green", "note/orange", "note/purple", "note/white", "note/dark"];
+// the white note, tinted for colours off the palette
+const NOTE_PLAIN: usize = 6;
 /// Note text size range (base px).
 pub const NOTE_TEXT_MIN: f32 = 6.0;
 pub const NOTE_TEXT_MAX: f32 = 48.0;
@@ -138,6 +146,8 @@ pub struct LooseDraw {
     pub index: usize,
     pub route: Vec<crate::cable::routing::RoutePt>,
     pub loose_is_start: bool,
+    /// The plugged end hangs straight down.
+    pub up: bool,
     pub color: usize,
 }
 
@@ -267,6 +277,8 @@ pub enum DecorDrag {
         decor: Vec<(DecorRef, [i32; 2])>,
         /// Unplugged cables' plugs lying on it (index, start position).
         loose: Vec<(usize, [f32; 2])>,
+        /// A clip turned with R while held.
+        turned: bool,
     },
     /// `keep`: box (l, t, r, b) the edges can't move inside of, so contents fit.
     Resize { what: DecorRef, edges: [bool; 4], keep: Option<[i32; 4]> },
@@ -345,8 +357,8 @@ impl Default for DecorUi {
 }
 
 impl DecorUi {
-    /// Replace the model from the service's JSON (empty/invalid: nothing).
-    pub fn load(&mut self, json: &str) {
+    /// Load from the service's JSON; empty if missing or bad.
+    pub fn load(&mut self, json: &str, modules: &[([i32; 2], [i32; 2])]) {
         self.model = if json.trim().is_empty() {
             Decor::default()
         } else {
@@ -355,6 +367,15 @@ impl DecorUi {
                 Decor::default()
             })
         };
+        // only sizes there's art for, and never onto a module
+        for c in &mut self.model.clips {
+            let mut fit = c.clone();
+            fit.refit(clip_slots(c.slots));
+            let r = fit.rect();
+            if !modules.iter().any(|(q, qs)| overlaps_sized(*q, *qs, [r[0], r[1]], [r[2], r[3]])) {
+                *c = fit;
+            }
+        }
         self.sel = None;
         self.multi.clear();
         self.drag = None;
@@ -472,9 +493,8 @@ impl DecorUi {
             .collect()
     }
 
-    /// Paste with the group's top-left at `at`, nudged right off taken corners.
-    /// The pasted objects become the selection.
-    pub fn paste(&mut self, items: &[DecorCopy], at: Option<[i32; 2]>) {
+    /// Paste with the group's top-left at `at`, nudged right off taken corners and off `modules`.
+    pub fn paste(&mut self, items: &[DecorCopy], at: Option<[i32; 2]>, modules: &[([i32; 2], [i32; 2])]) {
         let pos = |c: &DecorCopy| match c {
             DecorCopy::Area(a) => [a.rect[0], a.rect[1]],
             DecorCopy::Clip(c) => c.pos,
@@ -484,8 +504,17 @@ impl DecorUi {
         let base = at.unwrap_or([min[0] + 2 * GRID, min[1] + 2 * GRID]);
         let mut d = [base[0] - min[0], base[1] - min[1]];
         let taken: Vec<[i32; 2]> = self.all_refs().into_iter().filter_map(|r| self.rect_of(r)).map(|r| [r[0], r[1]]).collect();
+        let on_module = |d: [i32; 2]| {
+            items.iter().any(|it| match it {
+                DecorCopy::Clip(c) => {
+                    let r = c.rect();
+                    modules.iter().any(|(q, qs)| overlaps_sized(*q, *qs, [r[0] + d[0], r[1] + d[1]], [r[2], r[3]]))
+                }
+                _ => false,
+            })
+        };
         for _ in 0..400 {
-            if !items.iter().map(pos).any(|p| taken.contains(&[p[0] + d[0], p[1] + d[1]])) {
+            if !items.iter().map(pos).any(|p| taken.contains(&[p[0] + d[0], p[1] + d[1]])) && !on_module(d) {
                 break;
             }
             d[0] += GRID;
@@ -579,14 +608,16 @@ impl DecorUi {
         .collect()
     }
 
+    /// Every clip as (pos, size), to keep modules off them.
+    pub fn clip_boxes(&self) -> Vec<([i32; 2], [i32; 2])> {
+        (0..self.model.clips.len()).filter_map(|i| self.rect_of(DecorRef::Clip(i))).map(|r| ([r[0], r[1]], [r[2], r[3]])).collect()
+    }
+
     /// Canvas rect [x, y, w, h] of an object.
     pub fn rect_of(&self, what: DecorRef) -> Option<[i32; 4]> {
         match what {
             DecorRef::Area(i) => self.model.areas.get(i).map(|a| a.rect),
-            DecorRef::Clip(i) => self.model.clips.get(i).map(|c| {
-                let [w, h] = c.size();
-                [c.pos[0], c.pos[1], w.round() as i32, h.round() as i32]
-            }),
+            DecorRef::Clip(i) => self.model.clips.get(i).map(Clip::rect),
             DecorRef::Note(i) => self.model.notes.get(i).map(|n| n.rect),
         }
     }
@@ -653,12 +684,38 @@ impl Clip {
         self.pos[1] += ((h0 - h1) * 0.5).trunc() as i32;
     }
 
+    // cables in removed slots move to free ones, or drop
+    fn refit(&mut self, n: u8) {
+        self.slots = n.max(1);
+        let n = self.slots;
+        let mut free: Vec<u8> = (0..n).rev().filter(|i| !self.held.iter().any(|h| h.slot == *i)).collect();
+        for h in &mut self.held {
+            if h.slot >= n {
+                if let Some(f) = free.pop() {
+                    h.slot = f;
+                }
+            }
+        }
+        self.held.retain(|h| h.slot < n);
+    }
+
+    /// Canvas rect [x, y, w, h].
+    pub fn rect(&self) -> [i32; 4] {
+        let [w, h] = self.size();
+        [self.pos[0], self.pos[1], w.round() as i32, h.round() as i32]
+    }
+
     /// Change the slot count, dropping cables in slots that no longer exist.
     pub fn set_slots(&mut self, n: u8) {
         self.slots = n.max(1);
         let n = self.slots;
         self.held.retain(|h| h.slot < n);
     }
+}
+
+// the next of CLIP_SLOT_CHOICES up from `n`, the biggest past it
+fn clip_slots(n: u8) -> u8 {
+    CLIP_SLOT_CHOICES.iter().copied().find(|c| *c >= n).unwrap_or(CLIP_SLOT_CHOICES[CLIP_SLOT_CHOICES.len() - 1])
 }
 
 // ---- rect helpers ----
@@ -870,15 +927,8 @@ fn with_alpha(c: Color32, a: u8) -> Color32 {
 
 pub fn draw_area(p: &egui::Painter, a: &Area, r: Rect, scale: f32, selected: bool) {
     let col = AREA_COLORS[a.color % AREA_COLORS.len()];
-    let round = 4.0 * scale.min(2.0);
-    p.rect_filled(r, round, with_alpha(col, 26));
+    art::draw9(p, AREA_ART[a.color % AREA_ART.len()], r, scale, [5.0, AREA_HEADER + 1.0, 5.0, 5.0], Color32::WHITE);
     let header = Rect::from_min_max(r.min, egui::pos2(r.max.x, r.min.y + AREA_HEADER * scale));
-    p.rect_filled(
-        header,
-        egui::CornerRadius { nw: round as u8, ne: round as u8, sw: 0, se: 0 },
-        with_alpha(col, 44),
-    );
-    p.rect_stroke(r, round, Stroke::new(1.0_f32, with_alpha(col, 150)), egui::StrokeKind::Inside);
     p.text(
         header.left_center() + egui::vec2(4.0 * scale.min(2.0), 0.0),
         egui::Align2::LEFT_CENTER,
@@ -892,7 +942,8 @@ pub fn draw_area(p: &egui::Painter, a: &Area, r: Rect, scale: f32, selected: boo
 }
 
 pub fn draw_selected(p: &egui::Painter, r: Rect) {
-    p.rect_stroke(r.expand(2.0), 4.0, Stroke::new(2.0_f32, AMBER), egui::StrokeKind::Outside);
+    // the art's box is the object plus 2 px each side
+    art::draw9(p, "decor/selected-outline", r.expand(2.0), 1.0, [5.0; 4], Color32::WHITE);
 }
 
 /// Text colour that reads on a note of colour `bg`.
@@ -901,25 +952,14 @@ pub fn note_text_color(bg: Color32) -> Color32 {
     if l > 140.0 { Color32::from_rgb(34, 34, 36) } else { Color32::from_rgb(236, 236, 232) }
 }
 
-/// A sticky note: paper colour, soft shadow, folded corner, wrapped and clipped text.
+/// A sticky note: the note art in its colour, wrapped and clipped text.
 pub fn draw_note(p: &egui::Painter, n: &Note, r: Rect, scale: f32, selected: bool) {
-    let s = scale.min(2.0);
-    let bg = Color32::from_rgb(n.color[0], n.color[1], n.color[2]);
-    let edge = bg.gamma_multiply(0.82);
-    let edge = Color32::from_rgb(edge.r(), edge.g(), edge.b());
-    p.rect_filled(r.translate(egui::vec2(1.0, 2.0) * s), 1.0, Color32::from_black_alpha(70));
-    p.rect_filled(r, 1.0, bg);
-    p.rect_stroke(r, 1.0, Stroke::new(1.0_f32, edge), egui::StrokeKind::Inside);
-    // folded bottom-right corner
-    let f = (r.width().min(r.height()) * 0.18).min(10.0 * s);
-    if f >= 3.0 {
-        let br = r.right_bottom();
-        p.add(egui::Shape::convex_polygon(
-            vec![br + egui::vec2(-f, 0.0), br + egui::vec2(0.0, -f), br + egui::vec2(-f, -f)],
-            edge,
-            Stroke::NONE,
-        ));
-    }
+    let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+    let (name, tint, bg) = match NOTE_COLORS.iter().position(|c| *c == n.color) {
+        Some(k) => (NOTE_ART[k], Color32::WHITE, rgb(n.color)),
+        None => (NOTE_ART[NOTE_PLAIN], rgb(n.color), crate::ui::panel::tinted(rgb(NOTE_COLORS[NOTE_PLAIN]), rgb(n.color))),
+    };
+    art::draw9(p, name, r, scale.min(2.0), [2.0, 2.0, 8.0, 8.0], tint);
     if !n.text.is_empty() {
         let pad = (3.0 * scale).max(1.0);
         let inner = r.shrink(pad);
@@ -962,84 +1002,37 @@ fn slot_u(i: u8) -> f32 {
     CLIP_PAD + SLOT_PITCH * (i as f32 + 0.5)
 }
 
-/// Clip from above, the part drawn under the cables: shadow, bar and slot grooves.
-pub fn draw_clip_base(p: &egui::Painter, c: &Clip, origin: Pos2, scale: f32) {
-    let at = |u: f32, v: f32| to_screen(c.local(u, v), origin, scale);
-    let rect = |u0: f32, v0: f32, u1: f32, v1: f32| Rect::from_two_pos(at(u0, v0), at(u1, v1));
-    let len = c.length();
-    let round = 3.0 * scale.min(2.5);
-    let full = rect(0.0, 0.0, len, CLIP_T);
-    let s = scale.min(2.0);
-    // soft drop shadow (two layers)
-    p.rect_filled(full.translate(egui::vec2(1.5, 3.0) * s).expand(1.5 * s), round * 1.4, Color32::from_black_alpha(45));
-    p.rect_filled(full.translate(egui::vec2(1.0, 2.0) * s), round, Color32::from_black_alpha(110));
-    // body with a dark rim
-    p.rect_filled(full, round, Color32::from_rgb(20, 20, 23));
-    p.rect_filled(full.shrink(0.8 * s), round, Color32::from_rgb(58, 60, 65));
-    // grooves
-    let hg = SLOT_GAP * 0.5;
-    for i in 0..c.slots {
-        let u = slot_u(i);
-        p.rect_filled(rect(u - hg, -0.01, u + hg, CLIP_T + 0.01), 0.0, Color32::from_rgb(24, 24, 27));
-        // the groove floor is a touch lighter in the middle
-        p.rect_filled(rect(u - hg * 0.45, 0.0, u + hg * 0.45, CLIP_T), 0.0, Color32::from_rgb(31, 31, 35));
-    }
+/// Clip body seen from above, drawn under the cables.
+pub fn draw_clip_body(p: &egui::Painter, c: &Clip, origin: Pos2, scale: f32) {
+    draw_clip_art(p, c, origin, scale, false);
 }
 
-/// Clip from above, the part drawn over the cables: teeth, retaining tabs,
-/// groove shadows, drop highlight and selection.
+/// Clip teeth seen from above, drawn over the cables so the clip looks like it holds them.
+pub fn draw_clip_teeth(p: &egui::Painter, c: &Clip, origin: Pos2, scale: f32) {
+    draw_clip_art(p, c, origin, scale, true);
+}
+
+// the body, or with `teeth` just the teeth
+fn draw_clip_art(p: &egui::Painter, c: &Clip, origin: Pos2, scale: f32, teeth: bool) {
+    // odd sizes draw as the next size up
+    let name = format!("clip/{}-slot{}", clip_slots(c.slots), if teeth { "-teeth" } else { "" });
+    let at = to_screen(c.local(0.0, 0.0), origin, scale);
+    // the art is horizontal; vertical clips are mirrored and turned
+    let (angle, flip) = if c.vertical { (-std::f32::consts::FRAC_PI_2, true) } else { (0.0, false) };
+    art::draw_rotated(p, &name, egui::Vec2::ZERO, at, scale, angle, flip, Color32::WHITE);
+}
+
+/// Clip parts drawn over the cables: drop highlight and selection.
 pub fn draw_clip(p: &egui::Painter, c: &Clip, origin: Pos2, scale: f32, selected: bool, highlight: Option<u8>) {
     let at = |u: f32, v: f32| to_screen(c.local(u, v), origin, scale);
     let rect = |u0: f32, v0: f32, u1: f32, v1: f32| Rect::from_two_pos(at(u0, v0), at(u1, v1));
-    let len = c.length();
     let hg = SLOT_GAP * 0.5;
-    let full = rect(0.0, 0.0, len, CLIP_T);
-    let px = (0.9 * scale).max(1.0);
-    let light = Color32::from_rgb(112, 115, 122);
-    let dark = Color32::from_rgb(26, 26, 29);
-    let tooth_col = Color32::from_rgb(70, 72, 78);
-
-    // raised teeth (the end caps are teeth too)
-    let mut bounds = vec![0.0];
-    for i in 0..c.slots {
-        bounds.push(slot_u(i) - hg);
-        bounds.push(slot_u(i) + hg);
-    }
-    bounds.push(len);
-    for (k, pair) in bounds.chunks(2).enumerate() {
-        let (u0, u1) = (pair[0], pair[1]);
-        let first = k == 0;
-        let last = k == bounds.len() / 2 - 1;
-        let r = rect(u0 + if first { 0.9 } else { 0.0 }, 0.9, u1 - if last { 0.9 } else { 0.0 }, CLIP_T - 0.9);
-        p.rect_filled(r, 1.6 * scale.min(2.5), tooth_col);
-        // bevel: lit top / left, dark bottom / right (screen space)
-        p.line_segment([r.left_top() + egui::vec2(1.0, 0.5), r.right_top() + egui::vec2(-1.0, 0.5)], Stroke::new(px, light));
-        p.line_segment([r.left_top() + egui::vec2(0.5, 1.0), r.left_bottom() + egui::vec2(0.5, -1.0)], Stroke::new(px * 0.8, with_alpha(light, 150)));
-        p.line_segment([r.left_bottom() + egui::vec2(1.0, -0.5), r.right_bottom() + egui::vec2(-1.0, -0.5)], Stroke::new(px, dark));
-    }
-    for i in 0..c.slots {
+    if let Some(i) = highlight.filter(|i| *i < c.slots) {
         let u = slot_u(i);
-        let held = !c.slot_free(i);
-        // shadow both groove walls so a clipped cable looks sunk in
-        let wall = |u: f32| [at(u, 0.0), at(u, CLIP_T)];
-        let a = if held { 120 } else { 160 };
-        p.line_segment(wall(u - hg + 0.5), Stroke::new(px * 1.2, Color32::from_black_alpha(a)));
-        p.line_segment(wall(u + hg - 0.5), Stroke::new(px * 1.2, Color32::from_black_alpha(a / 2)));
-        // retaining tabs overlap the cable edges so it looks tucked in
-        let tab = SLOT_GAP * 0.24;
-        for (u0, u1) in [(u - hg - 0.6, u - hg + tab), (u + hg - tab, u + hg + 0.6)] {
-            let r = rect(u0, CLIP_T * 0.3, u1, CLIP_T * 0.7);
-            p.rect_filled(r.translate(egui::vec2(0.5, 1.0) * scale.min(2.0)), 1.2 * scale.min(2.5), Color32::from_black_alpha(90));
-            p.rect_filled(r, 1.2 * scale.min(2.5), tooth_col);
-            p.line_segment([r.left_top() + egui::vec2(0.5, 0.5), r.right_top() + egui::vec2(-0.5, 0.5)], Stroke::new(px * 0.8, light));
-        }
-        if highlight == Some(i) {
-            p.rect_stroke(rect(u - hg, -1.0, u + hg, CLIP_T + 1.0), 2.0, Stroke::new(2.0_f32, Color32::from_rgb(140, 230, 140)), egui::StrokeKind::Outside);
-        }
+        art::draw9(p, "clip/slot-highlight", rect(u - hg, 0.0, u + hg, CLIP_T).expand(scale), scale, [3.0; 4], Color32::WHITE);
     }
-    p.rect_stroke(full, 3.0 * scale.min(2.5), Stroke::new(1.0_f32, Color32::from_rgb(16, 16, 18)), egui::StrokeKind::Inside);
     if selected {
-        draw_selected(p, full);
+        draw_selected(p, rect(0.0, 0.0, c.length(), CLIP_T));
     }
 }
 
@@ -1092,6 +1085,19 @@ mod tests {
         let mut c = Clip { pos: [0, 0], slots: 4, vertical: false, held: vec![Held { slot: 3, cable: ((1, 1), (2, 1)), seq: 0 }] };
         c.set_slots(2);
         assert!(c.held.is_empty());
+    }
+
+    #[test]
+    fn odd_clip_sizes_load_as_the_next_choice_up() {
+        assert_eq!([1, 3, 5, 12, 13, 30].map(clip_slots), [1, 4, 12, 12, 20, 20]);
+    }
+
+    #[test]
+    fn shrinking_a_clip_on_load_keeps_its_cables() {
+        let held = |slot| Held { slot, cable: ((1, 1), (2, 1)), seq: 0 };
+        let mut c = Clip { pos: [0, 0], slots: 24, vertical: false, held: vec![held(0), held(22)] };
+        c.refit(20);
+        assert_eq!(c.held.iter().map(|h| h.slot).collect::<Vec<_>>(), [0, 1]);
     }
 
     #[test]

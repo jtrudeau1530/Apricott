@@ -21,7 +21,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             if ui.button("Save").clicked() {
-                state.save_current();
+                state.save_current(ui.input(|i| i.time));
                 // unnamed rack opens the save dialog, start new after that
                 if !state.profile_dialog_open {
                     state.clear_for_new(8, 2);

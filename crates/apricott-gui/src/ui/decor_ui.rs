@@ -3,6 +3,8 @@
 use apricott_common::id::{JackId, ModuleId};
 use apricott_common::module::{overlaps_sized, snap, MODULE_H, MODULE_W};
 
+use super::rack_viewport;
+use crate::art;
 use crate::decor::{self, Area, Clip, DecorDrag, DecorItem, DecorRef, DecorTool, Held, Note, Part};
 use crate::state::AppState;
 
@@ -22,6 +24,26 @@ fn module_at(state: &AppState, pos: egui::Pos2, origin: egui::Pos2) -> bool {
 // jack_world_pos already includes the module drag, don't add it again
 fn live_jack_pos(state: &AppState, jack: JackId, origin: egui::Pos2) -> Option<egui::Pos2> {
     state.jack_world_pos(jack, origin)
+}
+
+// `r` (canvas px) overlaps a module not in `skip`
+fn clip_on_module(state: &AppState, r: [i32; 4], skip: &[ModuleId]) -> bool {
+    state.modules.iter().filter(|(id, _)| !skip.contains(id)).any(|(_, m)| overlaps_sized(m.pos, m.size, [r[0], r[1]], [r[2], r[3]]))
+}
+
+// change clip `i`, unless that puts it on a module
+fn edit_clip(state: &mut AppState, i: usize, f: impl FnOnce(&mut Clip)) {
+    let Some(mut c) = state.decor.model.clips.get(i).cloned() else { return };
+    f(&mut c);
+    if c == state.decor.model.clips[i] {
+        return;
+    }
+    if clip_on_module(state, c.rect(), &[]) {
+        state.ui_sounds.play_module_in();
+        return;
+    }
+    state.decor.model.clips[i] = c;
+    state.decor.changed = true;
 }
 
 /// Route every clipped cable this frame and drop clips of cables that are gone.
@@ -109,7 +131,8 @@ fn compute_loose(state: &mut AppState, origin: egui::Pos2) {
     let scale = state.rack.scale;
     let mut out = Vec::new();
     for (index, l) in state.decor.model.loose.iter().enumerate() {
-        let Some(anchor) = state.jack_at_addr(l.anchor).and_then(|j| live_jack_pos(state, j, origin)) else { continue };
+        let Some(jack) = state.jack_at_addr(l.anchor) else { continue };
+        let Some(anchor) = live_jack_pos(state, jack, origin) else { continue };
         let plug = decor::to_screen(l.at, origin, scale);
         let (a, b) = if l.picked_start { (plug, anchor) } else { (anchor, plug) };
         let mut pts: Vec<(egui::Pos2, egui::Vec2, u32, [f32; 2])> = state
@@ -128,7 +151,7 @@ fn compute_loose(state: &mut AppState, origin: egui::Pos2) {
         let mut route = vec![(a, egui::Vec2::ZERO, [0.0; 2])];
         route.extend(pts.into_iter().map(|p| (p.0, p.1, p.3)));
         route.push((b, egui::Vec2::ZERO, [0.0; 2]));
-        out.push(decor::LooseDraw { index, route, loose_is_start: l.picked_start, color: l.color });
+        out.push(decor::LooseDraw { index, route, loose_is_start: l.picked_start, up: state.jack_upright(jack), color: l.color });
     }
     state.decor.loose_draw = out;
 }
@@ -265,8 +288,8 @@ pub fn draw_item(painter: &egui::Painter, item: DecorItem, vertical: bool, r: eg
     match item {
         DecorItem::Clip(n) => {
             let c = Clip { pos: [0, 0], slots: n, vertical, held: Vec::new() };
-            decor::draw_clip_base(painter, &c, r.min, scale);
-            decor::draw_clip(painter, &c, r.min, scale, false, None);
+            decor::draw_clip_body(painter, &c, r.min, scale);
+            decor::draw_clip_teeth(painter, &c, r.min, scale);
         }
         DecorItem::Area => {
             let [w, h] = item.size(false);
@@ -289,7 +312,13 @@ fn draw_place_ghost(painter: &egui::Painter, state: &AppState, origin: egui::Pos
     let r = place_rect(*item, *vertical, state.rack.to_canvas(c, origin));
     let sr = decor::screen_rect(r, origin, scale);
     draw_item(painter, *item, *vertical, sr, scale);
-    painter.rect_stroke(sr.expand(2.0), 4.0, egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(140, 230, 140)), egui::StrokeKind::Outside);
+    draw_place_outline(painter, matches!(item, DecorItem::Clip(_)) && clip_on_module(state, r, &[]), sr);
+}
+
+// green where it can go, red where it can't
+fn draw_place_outline(painter: &egui::Painter, blocked: bool, sr: egui::Rect) {
+    let name = if blocked { "decor/place-blocked" } else { "decor/place-ok" };
+    art::draw9(painter, name, sr.expand(2.0), 1.0, [5.0; 4], egui::Color32::WHITE);
 }
 
 /// Areas, plus the outline of one being drawn.
@@ -308,18 +337,21 @@ pub fn draw_under(painter: &egui::Painter, state: &AppState, origin: egui::Pos2,
     draw_place_ghost(painter, state, origin, cursor, false);
 }
 
-/// Whole clips, drawn before the cables so they never cover one.
+/// Clip bodies, drawn before the cables.
 pub fn draw_clip_bases(painter: &egui::Painter, state: &AppState, origin: egui::Pos2) {
-    let scale = state.rack.scale;
-    for (i, c) in state.decor.model.clips.iter().enumerate() {
-        decor::draw_clip_base(painter, c, origin, scale);
-        let hl = state.decor.slot_target.filter(|(ci, _)| *ci == i).map(|(_, s)| s);
-        decor::draw_clip(painter, c, origin, scale, state.decor.is_selected(DecorRef::Clip(i)), hl);
+    for c in &state.decor.model.clips {
+        decor::draw_clip_body(painter, c, origin, state.rack.scale);
     }
 }
 
-/// A clip being placed, over the cables.
+/// Clip teeth, highlight and selection, and a clip being placed, over the cables.
 pub fn draw_over(painter: &egui::Painter, state: &AppState, origin: egui::Pos2, cursor: Option<egui::Pos2>) {
+    let scale = state.rack.scale;
+    for (i, c) in state.decor.model.clips.iter().enumerate() {
+        decor::draw_clip_teeth(painter, c, origin, scale);
+        let hl = state.decor.slot_target.filter(|(ci, _)| *ci == i).map(|(_, s)| s);
+        decor::draw_clip(painter, c, origin, scale, state.decor.is_selected(DecorRef::Clip(i)), hl);
+    }
     draw_place_ghost(painter, state, origin, cursor, true);
 }
 
@@ -331,11 +363,26 @@ pub fn draw_notes(painter: &egui::Painter, state: &AppState, origin: egui::Pos2)
     }
 }
 
-/// R rotates the placing, selected or hovered clip.
+/// R turns the clip being placed or held, or the selected or hovered one.
 pub fn rotate_key(state: &mut AppState, cursor: Option<egui::Pos2>) {
-    if let Some(DecorDrag::Place { item: DecorItem::Clip(_), vertical }) = &mut state.decor.drag {
-        *vertical = !*vertical;
-        return;
+    match &mut state.decor.drag {
+        // a clip in the hand turns about the pointer, the slot held stays under it
+        Some(DecorDrag::Move { what: DecorRef::Clip(i), grab, decor, carried, turned, .. }) if decor.is_empty() && carried.is_empty() => {
+            if let Some(c) = state.decor.model.clips.get_mut(*i) {
+                c.vertical = !c.vertical;
+                *grab = [grab[1], grab[0]];
+                *turned = !*turned;
+                state.decor.changed = true;
+            }
+            return;
+        }
+        // not while anything else is in the hand
+        Some(DecorDrag::Move { .. }) => return,
+        Some(DecorDrag::Place { item: DecorItem::Clip(_), vertical }) => {
+            *vertical = !*vertical;
+            return;
+        }
+        _ => {}
     }
     let origin = state.rack_origin;
     let target = match state.decor.sel {
@@ -345,10 +392,27 @@ pub fn rotate_key(state: &mut AppState, cursor: Option<egui::Pos2>) {
             _ => None,
         }),
     };
-    if let Some(c) = target.and_then(|i| state.decor.model.clips.get_mut(i)) {
-        c.rotate();
-        state.decor.changed = true;
+    if let Some(i) = target {
+        rotate_clip(state, i);
     }
+}
+
+// turn clip `i` about its centre, or about a corner if the centre puts it on a module
+fn rotate_clip(state: &mut AppState, i: usize) {
+    let Some(mut c) = state.decor.model.clips.get(i).cloned() else { return };
+    let ([x, y], [w0, h0]) = (c.pos, c.size());
+    c.rotate();
+    let [w1, h1] = c.size();
+    let (dx, dy) = ((w0 - w1).round() as i32, (h0 - h1).round() as i32);
+    for p in [c.pos, [x, y], [x + dx, y], [x, y + dy], [x + dx, y + dy]] {
+        c.pos = p;
+        if !clip_on_module(state, c.rect(), &[]) {
+            state.decor.model.clips[i] = c;
+            state.decor.changed = true;
+            return;
+        }
+    }
+    state.ui_sounds.play_module_in();
 }
 
 fn next_area_color(state: &AppState) -> usize {
@@ -544,6 +608,7 @@ fn start_move(state: &mut AppState, what: DecorRef, canvas: [f32; 2]) {
         carried,
         decor: decor_in,
         loose,
+        turned: false,
     });
 }
 
@@ -557,17 +622,9 @@ pub fn start_group_move(state: &mut AppState, pos: egui::Pos2, origin: egui::Pos
 
 /// Delete selected decor and modules dropped on the trash.
 pub fn trash_drag(state: &mut AppState) {
-    let Some(DecorDrag::Move { what, orig, carried, decor, loose, .. }) = state.decor.drag.take() else { return };
+    let Some(DecorDrag::Move { what, orig, carried, decor, loose, turned, .. }) = state.decor.drag.take() else { return };
     restore_carried(state, &carried);
-    state.decor.set_pos(what, orig);
-    for (w, o) in decor {
-        state.decor.set_pos(w, o);
-    }
-    for (i, at) in loose {
-        if let Some(l) = state.decor.model.loose.get_mut(i) {
-            l.at = at;
-        }
-    }
+    move_back(state, what, orig, &decor, &loose, turned);
     let sel = state.decor.selection();
     state.decor.delete_many(sel);
     state.decor.changed = true;
@@ -615,7 +672,48 @@ fn restore_carried(state: &mut AppState, carried: &[(ModuleId, [i32; 2])]) {
     }
 }
 
-// carried modules land with the area, or it all goes back
+// what stops a decor move landing: moved clips on a module, carried modules on anything left behind
+fn move_conflicts(state: &AppState, what: DecorRef, orig: [i32; 2], turned: bool, carried: &[(ModuleId, [i32; 2])], decor: &[(DecorRef, [i32; 2])]) -> (Vec<[i32; 4]>, Vec<ModuleId>) {
+    // not moved: nothing to refuse
+    if state.decor.rect_of(what).is_none_or(|b| [b[0], b[1]] == orig && !turned) {
+        return (vec![], vec![]);
+    }
+    let skip: Vec<ModuleId> = carried.iter().map(|(id, _)| *id).collect();
+    let moving = |i: usize| DecorRef::Clip(i) == what || decor.iter().any(|(d, _)| *d == DecorRef::Clip(i));
+    let (moved, still): (Vec<_>, Vec<_>) = state.decor.clip_boxes().into_iter().enumerate().partition(|(i, _)| moving(*i));
+    let clips = moved
+        .into_iter()
+        .map(|(_, (p, sz))| [p[0], p[1], sz[0], sz[1]])
+        .filter(|r| clip_on_module(state, *r, &skip))
+        .collect();
+    let left: Vec<_> = state
+        .modules
+        .iter()
+        .filter(|(id, _)| !skip.contains(id))
+        .map(|(_, m)| (m.pos, m.size))
+        .chain(still.into_iter().map(|(_, b)| b))
+        .collect();
+    let modules = skip
+        .into_iter()
+        .filter(|id| state.modules.get(*id).is_some_and(|m| left.iter().any(|(q, qs)| overlaps_sized(*q, *qs, m.pos, m.size))))
+        .collect();
+    (clips, modules)
+}
+
+/// Red marks on whatever stops the dragged decor landing: modules on `painter`, clips on `clip_painter`.
+pub fn draw_move_blocked(painter: &egui::Painter, clip_painter: &egui::Painter, state: &AppState, origin: egui::Pos2) {
+    let Some(DecorDrag::Move { what, orig, carried, decor, turned, .. }) = &state.decor.drag else { return };
+    let (clips, modules) = move_conflicts(state, *what, *orig, *turned, carried, decor);
+    let scale = state.rack.scale;
+    for r in clips {
+        draw_place_outline(clip_painter, true, decor::screen_rect(r, origin, scale));
+    }
+    for m in modules.iter().filter_map(|id| state.modules.get(*id)) {
+        rack_viewport::draw_slot_glow(painter, "rack/slot-glow-occupied", state.rack.module_rect(m.pos, m.size, origin), scale);
+    }
+}
+
+// the moved decor and carried modules land together, or it all goes back
 fn commit_move(
     state: &mut AppState,
     what: DecorRef,
@@ -623,46 +721,50 @@ fn commit_move(
     carried: Vec<(ModuleId, [i32; 2])>,
     decor: Vec<(DecorRef, [i32; 2])>,
     loose: Vec<(usize, [f32; 2])>,
+    turned: bool,
 ) {
+    // the same test that draws the red outlines while dragging
+    let (clips, modules) = move_conflicts(state, what, orig, turned, &carried, &decor);
     restore_carried(state, &carried);
+    if !clips.is_empty() || !modules.is_empty() {
+        move_back(state, what, orig, &decor, &loose, turned);
+        state.ui_sounds.play_module_in();
+        return;
+    }
     let Some(b) = state.decor.rect_of(what) else { return };
     let delta = [b[0] - orig[0], b[1] - orig[1]];
     if delta == [0, 0] || carried.is_empty() {
         return;
     }
-    let moves: Vec<(ModuleId, [i32; 2])> = carried.iter().map(|(id, p)| (*id, [p[0] + delta[0], p[1] + delta[1]])).collect();
-    let blocked = state
-        .modules
-        .iter()
-        .filter(|(id, _)| !carried.iter().any(|(c, _)| c == id))
-        .any(|(_, m)| {
-            moves.iter().any(|(id, p)| {
-                let sz = state.modules.get(*id).map(|x| x.size).unwrap_or([MODULE_W, MODULE_H]);
-                overlaps_sized(m.pos, m.size, *p, sz)
-            })
-        });
-    if blocked {
-        // blocked, so the area goes back too
-        state.decor.set_pos(what, orig);
-        for (w, o) in decor {
-            state.decor.set_pos(w, o);
-        }
-        for (i, at) in loose {
-            if let Some(l) = state.decor.model.loose.get_mut(i) {
-                l.at = at;
-            }
-        }
-        state.ui_sounds.play_module_in();
-        return;
-    }
+    let moves = carried.iter().map(|(id, p)| (*id, [p[0] + delta[0], p[1] + delta[1]])).collect();
     state.send_decor();
     state.move_modules(moves);
 }
 
+// everything back where it was
+fn move_back(state: &mut AppState, what: DecorRef, orig: [i32; 2], decor: &[(DecorRef, [i32; 2])], loose: &[(usize, [f32; 2])], turned: bool) {
+    if turned {
+        if let DecorRef::Clip(i) = what {
+            if let Some(c) = state.decor.model.clips.get_mut(i) {
+                c.vertical = !c.vertical;
+            }
+        }
+    }
+    state.decor.set_pos(what, orig);
+    for (w, o) in decor {
+        state.decor.set_pos(*w, *o);
+    }
+    for (i, at) in loose {
+        if let Some(l) = state.decor.model.loose.get_mut(*i) {
+            l.at = *at;
+        }
+    }
+}
+
 /// Cancel a decor drag.
 pub fn cancel_drag(state: &mut AppState) {
-    if let Some(DecorDrag::Move { what, orig, carried, decor, loose, .. }) = state.decor.drag.take() {
-        commit_move(state, what, orig, carried, decor, loose);
+    if let Some(DecorDrag::Move { what, orig, carried, decor, loose, turned, .. }) = state.decor.drag.take() {
+        commit_move(state, what, orig, carried, decor, loose, turned);
     }
 }
 
@@ -674,7 +776,7 @@ pub fn update_drag(state: &mut AppState, cursor: Option<egui::Pos2>, origin: egu
     let scale = state.rack.scale;
     let d = &mut state.decor;
     match &d.drag {
-        Some(DecorDrag::Move { what, grab, orig, decor, carried, loose }) => {
+        Some(DecorDrag::Move { what, grab, orig, decor, carried, loose, .. }) => {
             let at = snap([p[0] - grab[0], p[1] - grab[1]]);
             let delta = [at[0] - orig[0], at[1] - orig[1]];
             let (what, decor, carried, loose) = (*what, decor.clone(), carried.clone(), loose.clone());
@@ -746,7 +848,7 @@ pub fn finish_drag(state: &mut AppState, cursor: Option<egui::Pos2>, origin: egu
             state.decor.tool = None;
             state.decor.changed = true;
         }
-        DecorDrag::Move { what, orig, carried, decor, loose, .. } => commit_move(state, what, orig, carried, decor, loose),
+        DecorDrag::Move { what, orig, carried, decor, loose, turned, .. } => commit_move(state, what, orig, carried, decor, loose, turned),
         DecorDrag::Cable { key, from } => {
             // a dropped cable goes on top
             if let Some(id) = state.cables.keys().find(|c| state.cable_key(*c) == Some(key)) {
@@ -763,6 +865,10 @@ pub fn finish_drag(state: &mut AppState, cursor: Option<egui::Pos2>, origin: egu
         DecorDrag::Place { item, vertical } => {
             let Some(pos) = cursor.filter(|p| canvas.contains(*p)) else { return };
             let r = place_rect(item, vertical, state.rack.to_canvas(pos, origin));
+            if matches!(item, DecorItem::Clip(_)) && clip_on_module(state, r, &[]) {
+                state.ui_sounds.play_module_in();
+                return;
+            }
             let d = &mut state.decor;
             d.multi.clear();
             d.sel = Some(match item {
@@ -912,21 +1018,15 @@ pub fn popups(ctx: &egui::Context, state: &mut AppState) {
                             ui.label("Cable clip");
                             ui.horizontal(|ui| {
                                 for n in decor::CLIP_SLOT_CHOICES {
-                                    let cur = d.model.clips.get(i).is_some_and(|c| c.slots == n);
+                                    let cur = state.decor.model.clips.get(i).is_some_and(|c| c.slots == n);
                                     if ui.selectable_label(cur, format!("{n}")).clicked() {
-                                        if let Some(c) = d.model.clips.get_mut(i) {
-                                            c.set_slots(n);
-                                            d.changed = true;
-                                        }
+                                        edit_clip(state, i, |c| c.set_slots(n));
                                     }
                                 }
                                 ui.label("slots");
                             });
                             if ui.button("Rotate  (R)").clicked() {
-                                if let Some(c) = d.model.clips.get_mut(i) {
-                                    c.rotate();
-                                    d.changed = true;
-                                }
+                                rotate_clip(state, i);
                             }
                         }
                         DecorRef::Note(i) => {
