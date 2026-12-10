@@ -69,6 +69,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                         state.profile_list = profile::list_profiles();
                         state.dirty = false;
                         state.save_status = SaveStatus::Saved;
+                        state.saved_at = Some(ui.input(|i| i.time));
                         state.profile_dialog_open = false;
                     }
                 });
@@ -147,6 +148,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                                         state.profile_name = name;
                                         state.dirty = false;
                                         state.save_status = SaveStatus::Saved;
+                                        state.saved_at = None;
                                         action_taken = true;
                                     }
                                 }

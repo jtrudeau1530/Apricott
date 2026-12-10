@@ -1,5 +1,6 @@
 //! Slide-in catalog of modules and decor. Drag a tile onto the canvas.
 
+use crate::art;
 use crate::decor::{DecorDrag, DecorItem, DecorTool, CATALOG_ITEMS};
 use crate::registry;
 use crate::state::{AppState, DragState};
@@ -183,10 +184,9 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 let (r, resp) = side_ui.allocate_exact_size(egui::vec2(side_w, 30.0), egui::Sense::click());
                 let chosen_row = k == sel;
                 if chosen_row {
-                    side_ui.painter().rect_filled(r, 4.0, egui::Color32::from_rgb(52, 56, 66));
-                    side_ui.painter().rect_filled(egui::Rect::from_min_size(r.min, egui::vec2(3.0, r.height())), 1.5, egui::Color32::from_rgb(240, 170, 90));
+                    art::draw9(side_ui.painter(), "catalog/category-selected", r, 1.0, [6.0, 5.0, 5.0, 5.0], egui::Color32::WHITE);
                 } else if resp.hovered() {
-                    side_ui.painter().rect_filled(r, 4.0, egui::Color32::from_rgb(36, 39, 46));
+                    art::draw9(side_ui.painter(), "catalog/category-hover", r, 1.0, [5.0; 4], egui::Color32::WHITE);
                 }
                 let col = if chosen_row {
                     egui::Color32::from_gray(235)
@@ -295,7 +295,7 @@ fn entry(ui: &mut egui::Ui, state: &mut AppState, module_type: &apricott_common:
             ui.set_width(size.x);
             let (preview_rect, response) = ui.allocate_exact_size(size, egui::Sense::drag());
             if response.hovered() {
-                ui.painter().rect_filled(preview_rect.expand(3.0), 4.0, egui::Color32::from_rgba_unmultiplied(100, 200, 255, 30));
+                art::draw9(ui.painter(), "catalog/module-preview-hover", preview_rect.expand(3.0), 1.0, [5.0; 4], egui::Color32::WHITE);
             }
             crate::ui::module_widget::draw_preview(ui.painter(), &state.sprites, module_type, preview_rect, egui::Color32::WHITE);
             ui.add_space(3.0);
@@ -351,8 +351,7 @@ fn decor_tile(ui: &mut egui::Ui, e: DecorEntry, w: f32) -> Option<DecorEntry> {
                 DecorEntry::Draw(_) => egui::Sense::click(),
             };
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 78.0), sense);
-            let bg = if resp.hovered() { egui::Color32::from_rgba_unmultiplied(100, 200, 255, 30) } else { egui::Color32::from_rgb(30, 32, 37) };
-            ui.painter().rect_filled(rect, 4.0, bg);
+            art::draw9(ui.painter(), if resp.hovered() { "catalog/decor-tile-hover" } else { "catalog/decor-tile" }, rect, 1.0, [5.0; 4], egui::Color32::WHITE);
             let inner = rect.shrink(8.0);
             match e {
                 DecorEntry::Item(item) => {

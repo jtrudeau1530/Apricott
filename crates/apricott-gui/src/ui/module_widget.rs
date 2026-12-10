@@ -1,5 +1,6 @@
 use apricott_common::id::ModuleId;
 use apricott_common::module::AudioKind;
+use crate::art;
 use crate::state::AppState;
 use crate::ui::jack_widget;
 
@@ -60,6 +61,7 @@ pub fn draw_module(
         AudioKind::ControlBoard => super::control_panels::draw_board(ui, painter, state, module_id, slot_rect, scale),
         AudioKind::HotkeyDetector => super::control_panels::draw_detector(ui, painter, state, module_id, slot_rect),
         AudioKind::CompositeController => super::control_panels::draw_composite(ui, painter, state, module_id, slot_rect),
+        AudioKind::AbRouter => super::control_panels::draw_router(ui, painter, state, module_id, slot_rect),
         AudioKind::StreamDeck => super::deck_panels::draw_deck(ui, painter, state, module_id, slot_rect),
         AudioKind::DeckPage => super::deck_panels::draw_page(ui, painter, state, module_id, slot_rect, scale),
         _ if type_name == "Amplifier" => draw_gain_knob(ui, painter, state, module_id, slot_rect),
@@ -77,6 +79,7 @@ pub fn draw_module(
             | AudioKind::ControlBoard
             | AudioKind::HotkeyDetector
             | AudioKind::CompositeController
+            | AudioKind::AbRouter
             | AudioKind::StreamDeck
             | AudioKind::DeckPage
     ) {
@@ -87,13 +90,12 @@ pub fn draw_module(
     // unplugged or closed is greyed out but still usable
     let offline = state.modules.get(module_id).is_some_and(|m| state.offline.contains(&m.uid));
     if offline {
-        painter.rect_filled(slot_rect, 2.0, egui::Color32::from_rgba_unmultiplied(18, 18, 20, 150));
+        art::draw(painter, "module/offline-overlay", slot_rect, egui::Color32::WHITE);
         let h = plate_height(slot_rect);
         let badge = egui::Rect::from_center_size(
             egui::pos2(slot_rect.center().x, slot_rect.min.y + 80.0 * scale),
             egui::vec2(slot_rect.width() - 10.0, h),
         );
-        painter.rect_filled(badge, 3.0, egui::Color32::from_rgb(60, 60, 64));
         painter.text(
             badge.center(),
             egui::Align2::CENTER_CENTER,
@@ -242,38 +244,9 @@ fn draw_device_selector(
 
 // headphones for playback, mic for recording
 fn draw_io_icon(painter: &egui::Painter, c: egui::Pos2, r: f32, headphones: bool) {
-    let col = egui::Color32::from_rgb(240, 170, 90);
-    let shadow = egui::Color32::from_black_alpha(110);
-    let w = (r * 0.22).max(1.5);
-    let arc = |center: egui::Pos2, rad: f32, from: f32, to: f32| -> Vec<egui::Pos2> {
-        (0..=24)
-            .map(|i| {
-                let a = from + (to - from) * i as f32 / 24.0;
-                center + egui::vec2(a.cos(), a.sin()) * rad
-            })
-            .collect()
-    };
-    for (off, color) in [(egui::vec2(1.0, 1.5), shadow), (egui::Vec2::ZERO, col)] {
-        let c = c + off;
-        if headphones {
-            // headband
-            painter.add(egui::Shape::line(arc(c, r, std::f32::consts::PI, 2.0 * std::f32::consts::PI), egui::Stroke::new(w, color)));
-            // ear cups
-            for x in [-1.0f32, 1.0] {
-                let cup = egui::Rect::from_center_size(c + egui::vec2(x * r * 0.92, r * 0.35), egui::vec2(r * 0.5, r * 0.85));
-                painter.rect_filled(cup, r * 0.18, color);
-            }
-        } else {
-            // capsule
-            let cap = egui::Rect::from_center_size(c + egui::vec2(0.0, -r * 0.35), egui::vec2(r * 0.6, r * 1.1));
-            painter.rect_filled(cap, r * 0.3, color);
-            // holder
-            painter.add(egui::Shape::line(arc(c + egui::vec2(0.0, -r * 0.2), r * 0.62, 0.0, std::f32::consts::PI), egui::Stroke::new(w, color)));
-            // stand
-            painter.line_segment([c + egui::vec2(0.0, r * 0.42), c + egui::vec2(0.0, r * 0.85)], egui::Stroke::new(w, color));
-            painter.line_segment([c + egui::vec2(-r * 0.35, r * 0.85), c + egui::vec2(r * 0.35, r * 0.85)], egui::Stroke::new(w, color));
-        }
-    }
+    // 28x28 in the art, drawn for r = 10
+    let name = if headphones { "icon/headphones" } else { "icon/microphone" };
+    art::draw_centered(painter, name, c, r / 10.0, egui::Color32::WHITE);
 }
 
 fn plate_height(module_rect: egui::Rect) -> f32 {
@@ -325,13 +298,13 @@ pub fn draw_preview(
         let o = apricott_common::module::jack_offset(j.offset);
         let c = egui::pos2(rect.min.x + o[0] * scale, rect.min.y + o[1] * scale);
         if j.signal == apricott_common::jack::SignalKind::Control {
-            super::panel::draw_control_socket(painter, c, 12.0 * scale, super::panel::socket_color(j.kind), tint);
+            super::panel::draw_control_socket(painter, c, 12.0 * scale, j.kind, tint);
         } else if j.signal == apricott_common::jack::SignalKind::Data && crate::state::edge_of(o[0], module_type.size[0]) != 0 {
             super::panel::draw_edge_socket(painter, c, 12.0 * scale, crate::state::edge_of(o[0], module_type.size[0]), j.kind, tint);
         } else if j.signal == apricott_common::jack::SignalKind::Data {
             super::panel::draw_data_socket(painter, c, 12.0 * scale, j.kind, tint);
         } else {
-            super::panel::draw_socket(painter, c, 12.0 * scale, super::panel::socket_color(j.kind), tint);
+            super::panel::draw_socket(painter, c, 12.0 * scale, j.kind, tint);
         }
         jack_widget::draw_jack_label(painter, c, scale, &j.label);
     }
@@ -427,19 +400,16 @@ fn draw_switch(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppState,
     let btn = egui::Rect::from_center_size(center, egui::vec2(30.0 * scale, 30.0 * scale));
     let resp = ui.interact(btn, egui::Id::new(("switch_btn", module_id)), egui::Sense::click_and_drag());
     let pressed_now = resp.is_pointer_button_down_on();
-    painter.circle_filled(center + egui::vec2(0.0, 1.5 * scale), 15.0 * scale, egui::Color32::from_black_alpha(110));
-    painter.circle_filled(center, 15.0 * scale, egui::Color32::from_rgb(52, 56, 64));
-    painter.circle_filled(center, if pressed_now { 11.0 } else { 12.5 } * scale, egui::Color32::from_rgb(88, 94, 104));
+    art::draw_centered(painter, if pressed_now { "switch/big-button-pressed" } else { "switch/big-button" }, center, scale, egui::Color32::WHITE);
     let led = center + egui::vec2(0.0, -24.0 * scale);
-    let lit = egui::Color32::from_rgb(120, 240, 120);
     if gate {
-        painter.circle_filled(led, 4.0 * scale, if on { lit } else { egui::Color32::from_rgb(40, 60, 40) });
+        art::draw_centered(painter, if on { "led/green-on" } else { "led/off" }, led, scale, egui::Color32::WHITE);
     } else {
         // A / B lights
         for (i, label) in ["A", "B"].iter().enumerate() {
             let p = led + egui::vec2((i as f32 - 0.5) * 22.0 * scale, 0.0);
             let active = (i == 1) == on;
-            painter.circle_filled(p, 4.0 * scale, if active { lit } else { egui::Color32::from_rgb(40, 60, 40) });
+            art::draw_centered(painter, if active { "led/green-on" } else { "led/off" }, p, scale, egui::Color32::WHITE);
             painter.text(p + egui::vec2(0.0, 6.0 * scale), egui::Align2::CENTER_TOP, *label, egui::FontId::proportional(6.0 * scale), egui::Color32::from_gray(200));
         }
     }
@@ -468,23 +438,13 @@ fn draw_gain_knob(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppSta
     // ticks every 20%, longer at 0 / 100 / 200
     for i in 0..=10 {
         let v = i as f32 * 0.2;
-        let a = angle(v);
-        let major = i == 0 || i == 5 || i == 10;
-        let (r0, r1) = (r + 3.0 * scale, r + if major { 8.0 } else { 5.5 } * scale);
-        let d = egui::vec2(a.cos(), a.sin());
-        let col = if v <= gain + 0.001 { egui::Color32::from_rgb(255, 176, 72) } else { egui::Color32::from_gray(90) };
-        painter.line_segment([c + d * r0, c + d * r1], egui::Stroke::new(if major { 2.0_f32 } else { 1.2 }, col));
+        super::panel::draw_tick(painter, c, r, angle(v), i == 0 || i == 5 || i == 10, v <= gain + 0.001, scale, egui::Color32::WHITE);
     }
     for (v, label) in [(0.0, "0"), (1.0, "100"), (2.0, "200")] {
         let d = egui::vec2(angle(v).cos(), angle(v).sin());
         painter.text(c + d * (r + 15.0 * scale), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(5.0 * scale), egui::Color32::from_gray(170));
     }
-    // knob body + pointer
-    painter.circle_filled(c + egui::vec2(0.0, 1.5 * scale), r, egui::Color32::from_black_alpha(110));
-    painter.circle_filled(c, r, egui::Color32::from_rgb(52, 56, 64));
-    painter.circle_filled(c, r * 0.82, egui::Color32::from_rgb(78, 84, 94));
-    let d = egui::vec2(angle(gain).cos(), angle(gain).sin());
-    painter.line_segment([c + d * (r * 0.25), c + d * (r * 0.78)], egui::Stroke::new(2.5_f32 * scale / 2.4, egui::Color32::from_rgb(255, 176, 72)));
+    super::panel::draw_knob_body(painter, c, r, angle(gain), egui::Color32::WHITE);
 
     let resp = ui.interact(
         egui::Rect::from_center_size(c, egui::vec2(r * 2.4, r * 2.4)),

@@ -1,3 +1,4 @@
+use crate::art;
 use crate::state::AppState;
 use crate::theme;
 
@@ -17,12 +18,14 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 egui::Sense::click(),
             );
 
-            let btn_bg = if btn_response.hovered() || state.settings_open {
-                egui::Color32::from_rgba_unmultiplied(60, 65, 75, 220)
+            let btn_art = if state.settings_open {
+                "ui/gear-button-open"
+            } else if btn_response.hovered() {
+                "ui/gear-button-hover"
             } else {
-                egui::Color32::from_rgba_unmultiplied(40, 42, 48, 200)
+                "ui/gear-button"
             };
-            ui.painter().rect_filled(btn_rect, 8.0, btn_bg);
+            art::draw(ui.painter(), btn_art, btn_rect, egui::Color32::WHITE);
 
             let gear_color = if state.settings_open {
                 egui::Color32::from_rgb(100, 200, 255)
@@ -101,7 +104,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
             let swatch_start_x = panel_rect.min.x + 12.0;
             let swatch_y = panel_rect.min.y + 58.0;
 
-            for (i, &(_, mid_color, _)) in theme::CABLE_COLORS.iter().enumerate() {
+            for (i, name) in theme::COLOR_NAMES.iter().enumerate() {
                 let x = swatch_start_x + (swatch_size + swatch_spacing) * i as f32;
                 let swatch_rect = egui::Rect::from_min_size(
                     egui::pos2(x, swatch_y),
@@ -114,7 +117,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                     egui::Sense::click(),
                 );
 
-                painter.rect_filled(swatch_rect, 4.0, mid_color);
+                art::draw(painter, &format!("cable-colour-swatch/{name}"), swatch_rect, egui::Color32::WHITE);
 
                 if state.next_cable_color == i {
                     painter.rect_stroke(
@@ -156,12 +159,12 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 egui::Sense::click(),
             );
 
-            let check_bg = if state.autosave_enabled {
-                egui::Color32::from_rgb(80, 200, 100)
+            let check_art = if state.autosave_enabled {
+                "ui/toggle-on"
             } else {
-                egui::Color32::from_gray(60)
+                "ui/toggle-off"
             };
-            painter.rect_filled(toggle_rect, 3.0, check_bg);
+            art::draw(painter, check_art, toggle_rect, egui::Color32::WHITE);
             if state.autosave_enabled {
                 painter.text(
                     toggle_rect.center(),
@@ -187,12 +190,12 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 egui::Sense::click(),
             );
 
-            let tweaks_bg = if tweaks_response.hovered() {
-                egui::Color32::from_rgba_unmultiplied(80, 85, 95, 150)
+            let tweaks_art = if tweaks_response.hovered() {
+                "ui/wide-button-hover"
             } else {
-                egui::Color32::from_rgba_unmultiplied(50, 52, 58, 150)
+                "ui/wide-button"
             };
-            painter.rect_filled(tweaks_btn_rect, 4.0, tweaks_bg);
+            art::draw9(painter, tweaks_art, tweaks_btn_rect, 1.0, [5.0; 4], egui::Color32::WHITE);
             painter.text(
                 tweaks_btn_rect.center(),
                 egui::Align2::CENTER_CENTER,

@@ -1,6 +1,6 @@
 //! What each module publishes on its DATA port, shared by the service and the GUI.
 
-use crate::control::{self, BoardState, CompositeConfig, HotkeyConfig};
+use crate::control::{self, BoardState, CompositeConfig, HotkeyConfig, RouterConfig};
 use crate::deck::{DeckCfg, PageCfg};
 use crate::module::{AudioKind, ModuleInstance};
 
@@ -156,6 +156,10 @@ pub fn module_props(m: &ModuleInstance, ctx: &PropCtx) -> Vec<Prop> {
             let on = (ctx.on)(m.uid);
             let state = if m.type_name == "Key Gate" { yes_no(on) } else if on { "B" } else { "A" };
             v.push(Prop { on: Some(on), ..prop("state", "State", state) });
+        }
+        AudioKind::AbRouter => {
+            let b = RouterConfig::parse(&m.device_name).b;
+            v.push(Prop { on: Some(b), ..prop("state", "State", if b { "B" } else { "A" }) });
         }
         _ if m.type_name == "Amplifier" => {
             let g = m.device_name.trim().parse::<f32>().ok().filter(|g| g.is_finite()).unwrap_or(1.0).clamp(0.0, 2.0);

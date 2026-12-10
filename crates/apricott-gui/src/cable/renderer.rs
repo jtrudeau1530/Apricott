@@ -1,18 +1,20 @@
-use egui::{Color32, Pos2, Stroke};
+use egui::{Pos2, Stroke};
 
+use crate::art;
 use crate::cable::physics::{self, CableMode};
 use crate::cable::plug;
-use crate::cable::routing::{route_path, route_paths};
+use crate::cable::routing::{route_path, route_paths, RoutePt};
 use apricott_common::id::CableId;
 use crate::state::AppState;
 use crate::theme;
 
 // ---- drawing ----
 
-/// Draw every cable and any drag in progress. Returns the drawn polylines,
-/// loose-plug hit spots and the hovered cable.
+/// Draw every cable and any drag in progress, cables in the hand on `top`.
+/// Returns the drawn polylines, loose-plug hit spots and the hovered cable.
 pub fn draw_cables(
     painter: &egui::Painter,
+    top: &egui::Painter,
     state: &AppState,
     rack_origin: Pos2,
 ) -> (Vec<(CableId, Vec<Pos2>)>, Vec<(usize, Pos2, f32)>, Option<CableId>) {
@@ -34,35 +36,30 @@ pub fn draw_cables(
     let routes: Vec<&[crate::cable::routing::RoutePt]> = clipped.iter().map(|id| state.decor.routes[id].as_slice()).collect();
     let mut routed: std::collections::HashMap<CableId, Vec<Pos2>> = clipped.into_iter().zip(route_paths(&routes, scale)).collect();
     let mut paths: Vec<(CableId, Vec<Pos2>, usize, [i8; 2])> = Vec::new();
-    // a cable on a side-edge port leaves it straight out sideways first
-    let lead = connector_size * 1.55; // out of the end of the side plug
+    let bend = physics::MIN_BEND * scale;
+    let boot_end = |p: Pos2, up: bool| if up { p + egui::vec2(0.0, physics::UPRIGHT_LEAD * scale) } else { p };
     for (cable_id, cable) in &state.cables {
         let edges = [state.jack_edge(cable.from_jack), state.jack_edge(cable.to_jack)];
+        let up = [state.jack_upright(cable.from_jack), state.jack_upright(cable.to_jack)];
+        let ends = [state.jack_world_pos(cable.from_jack, rack_origin), state.jack_world_pos(cable.to_jack, rack_origin)];
+        let stops = state.decor.routes.get(&cable_id).filter(|r| r.len() >= 2).map(|r| [r[1], r[r.len() - 2]]);
         let pts = if let Some(pts) = routed.remove(&cable_id) {
             pts
         } else if physics_mode {
             match state.cable_physics.get(&cable_id) {
-                Some(phys) if phys.initialized && phys.nodes.len() >= 2 => path_from_nodes(&phys.nodes),
+                Some(phys) if phys.initialized && phys.nodes.len() >= 2 => path_from_nodes(&phys.nodes, up, bend),
                 _ => continue,
             }
         } else {
-            let (Some(a), Some(b)) = (state.jack_world_pos(cable.from_jack, rack_origin), state.jack_world_pos(cable.to_jack, rack_origin)) else {
-                continue;
-            };
-            bezier_path(a, b, scale)
+            let [Some(a), Some(b)] = ends else { continue };
+            bezier_path(boot_end(a, up[0]), boot_end(b, up[1]), scale)
         };
         let mut pts = pts;
         if pts.len() >= 2 {
-            // drop the points near the plug, run straight out of its end,
-            // then curve back into the rest
-            if edges[0] != 0 {
-                lead_out(&mut pts, edges[0], lead);
-            }
-            if edges[1] != 0 {
-                pts.reverse();
-                lead_out(&mut pts, edges[1], lead);
-                pts.reverse();
-            }
+            plug_end(&mut pts, edges[0], up[0], ends[0], stops.map(|s| s[0]), scale);
+            pts.reverse();
+            plug_end(&mut pts, edges[1], up[1], ends[1], stops.map(|s| s[1]), scale);
+            pts.reverse();
         }
         if pts.len() >= 2 {
             paths.push((cable_id, pts, look(Some(cable.from_jack), cable.color_index), edges));
@@ -80,19 +77,35 @@ pub fn draw_cables(
     // only the stretch to the plug in hand follows the cursor
     let drag: Option<(Vec<Pos2>, usize)> = state.cable_interaction.color_index().and_then(|ci| {
         let ci = look(state.cable_interaction.from_jack(), ci);
-        if let Some(route) = state.cable_interaction.from_jack().and_then(|j| state.decor.lift_route(j)) {
-            Some((route_path(route, scale), ci))
-        } else if physics_mode {
-            state
-                .drag_cable_physics
-                .as_ref()
-                .filter(|p| p.initialized && p.nodes.len() >= 2)
-                .map(|p| (path_from_nodes(&p.nodes), ci))
+        let from = state.cable_interaction.from_jack();
+        if let Some(route) = from.and_then(|j| state.decor.lift_route(j)) {
+            // the plugged end, first
+            let anchor_last = state.decor.lifted.iter().any(|l| Some(l.anchor) == from && l.picked_start);
+            let mut pts = route_path(route, scale);
+            if pts.len() >= 2 && from.is_some_and(|j| state.jack_upright(j)) {
+                if anchor_last {
+                    pts.reverse();
+                    plug_end(&mut pts, 0, true, None, Some(route[route.len() - 2]), scale);
+                    pts.reverse();
+                } else {
+                    plug_end(&mut pts, 0, true, None, Some(route[1]), scale);
+                }
+            }
+            Some((pts, ci))
         } else {
-            let jack = state.cable_interaction.from_jack()?;
-            let cursor = state.cable_interaction.cursor_pos()?;
+            let jack = from?;
             let anchor = state.jack_world_pos(jack, rack_origin)?;
-            Some((bezier_path(anchor, cursor, scale), ci))
+            let up = state.jack_upright(jack);
+            let mut pts = if physics_mode {
+                state.drag_cable_physics.as_ref().filter(|p| p.initialized && p.nodes.len() >= 2).map(|p| path_from_nodes(&p.nodes, [up, false], bend))?
+            } else {
+                let cursor = state.cable_interaction.cursor_pos()?;
+                bezier_path(boot_end(anchor, up), cursor, scale)
+            };
+            if up {
+                pts.insert(0, anchor);
+            }
+            Some((pts, ci))
         }
     });
 
@@ -103,7 +116,17 @@ pub fn draw_cables(
         .loose_draw
         .iter()
         .map(|l| {
-            let pts = if l.route.len() > 2 { route_path(&l.route, scale) } else { bezier_path(l.route[0].0, l.route[l.route.len() - 1].0, scale) };
+            let n = l.route.len();
+            let up = [l.up && !l.loose_is_start, l.up && l.loose_is_start];
+            let mut pts = if n > 2 { route_path(&l.route, scale) } else { bezier_path(boot_end(l.route[0].0, up[0]), boot_end(l.route[n - 1].0, up[1]), scale) };
+            if pts.len() >= 2 {
+                let stops = [l.route[1], l.route[n - 2]];
+                let stop = |i: usize| (n > 2).then_some(stops[i]);
+                plug_end(&mut pts, 0, up[0], Some(l.route[0].0), stop(0), scale);
+                pts.reverse();
+                plug_end(&mut pts, 0, up[1], Some(l.route[n - 1].0), stop(1), scale);
+                pts.reverse();
+            }
             (pts, l)
         })
         .filter(|(p, _)| p.len() >= 2)
@@ -113,17 +136,25 @@ pub fn draw_cables(
     // still see which jacks are in use
     let plugs_only = state.cables_hidden;
 
+    // a cable grabbed by its middle is in the hand too
+    let held = match &state.decor.drag {
+        Some(crate::decor::DecorDrag::Cable { key, .. }) => paths.iter().map(|(id, ..)| *id).find(|id| state.cable_key(*id) == Some(*key)),
+        _ => None,
+    };
+    let pen = |id: CableId| if Some(id) == held { top } else { painter };
+
     // wires first, then plugs on top
-    for (_, pts, ci, _) in paths.iter().filter(|_| !plugs_only) {
-        draw_tube(painter, pts, scale, *ci);
+    for (id, pts, ci, _) in paths.iter().filter(|_| !plugs_only) {
+        draw_tube(pen(*id), pts, scale, *ci);
     }
     for (pts, l) in loose.iter().filter(|_| !plugs_only) {
         draw_tube(painter, pts, scale, l.color);
     }
     if let Some((pts, ci)) = drag.as_ref().filter(|_| !plugs_only) {
-        draw_tube(painter, pts, scale, *ci);
+        draw_tube(top, pts, scale, *ci);
     }
-    for (_, pts, ci, edges) in &paths {
+    for (id, pts, ci, edges) in &paths {
+        let painter = pen(*id);
         if edges.iter().any(|e| *e != 0) {
             // side-edge ports: the plug seen side-on, pushed in sideways
             let rev: Vec<Pos2> = pts.iter().rev().copied().collect();
@@ -140,14 +171,16 @@ pub fn draw_cables(
     }
     // wires go over other cables' plugs: draw each wire again on top,
     // leaving out the stretch inside its own plugs
-    for (_, pts, ci, _) in paths.iter().filter(|_| !plugs_only) {
+    for (id, pts, ci, _) in paths.iter().filter(|_| !plugs_only) {
         let mid = trim_ends(pts, connector_size * 1.7);
         if mid.len() >= 2 {
-            draw_tube(painter, &mid, scale, *ci);
+            draw_tube(pen(*id), &mid, scale, *ci);
         }
     }
     // the cable under the pointer: a soft glow, drawn in front of the others
-    let busy = state.cable_interaction.is_dragging() || !matches!(state.drag_state, crate::state::DragState::Idle);
+    let busy = state.cable_interaction.is_dragging()
+        || !matches!(state.drag_state, crate::state::DragState::Idle)
+        || held.is_some();
     let hover = painter.ctx().input(|i| i.pointer.hover_pos()).filter(|_| !busy && !plugs_only);
     // not when the pointer is over a popup or panel
     let hover = hover.filter(|p| painter.ctx().layer_id_at(*p).is_none_or(|l| l.order == egui::Order::Background || l.order == egui::Order::Middle));
@@ -177,9 +210,7 @@ pub fn draw_cables(
             } else {
                 pts
             };
-            let w = theme::CABLE_WIDTH * scale;
-            painter.add(egui::Shape::line(pts.to_vec(), Stroke::new(w + 9.0 * scale.min(2.0), Color32::from_rgba_unmultiplied(255, 236, 200, 40))));
-            painter.add(egui::Shape::line(pts.to_vec(), Stroke::new(w + 4.5 * scale.min(2.0), Color32::from_rgba_unmultiplied(255, 236, 200, 90))));
+            stroke_layers(painter, pts, "cable/held-glow", scale);
             draw_tube(painter, pts, scale, *ci);
             if edges.iter().all(|e| *e == 0) {
                 draw_plugs(painter, pts, connector_size, *ci, false);
@@ -201,7 +232,7 @@ pub fn draw_cables(
     }
     if let Some((pts, ci)) = &drag {
         if pts.len() >= 2 {
-            draw_plugs(painter, pts, connector_size, *ci, true);
+            draw_plugs(top, pts, connector_size, *ci, true);
         }
     }
 
@@ -211,13 +242,13 @@ pub fn draw_cables(
             let pts = if let Some(route) = state.decor.lift_route(pd.anchor) {
                 route_path(route, scale)
             } else if physics_mode && pd.physics.initialized && pd.physics.nodes.len() >= 2 {
-                path_from_nodes(&pd.physics.nodes)
+                path_from_nodes(&pd.physics.nodes, [false, false], bend)
             } else {
                 bezier_path(anchor, pd.cursor, scale)
             };
-            draw_tube(painter, &pts, scale, pd.color_index);
+            draw_tube(top, &pts, scale, pd.color_index);
             if pts.len() >= 2 {
-                draw_plugs(painter, &pts, connector_size, pd.color_index, true);
+                draw_plugs(top, &pts, connector_size, pd.color_index, true);
             }
         }
     }
@@ -247,12 +278,48 @@ fn bezier_path(start: Pos2, end: Pos2, scale: f32) -> Vec<Pos2> {
     sample_beziers(&[[start, cp1, cp2, end]])
 }
 
-fn path_from_nodes(nodes: &[Pos2]) -> Vec<Pos2> {
-    let segments = physics::catmull_rom_to_beziers(nodes);
+// physics nodes as a curve, `upright` ends leaving straight down
+fn path_from_nodes(nodes: &[Pos2], upright: [bool; 2], bend: f32) -> Vec<Pos2> {
+    let mut segments = physics::catmull_rom_to_beziers(nodes);
     if segments.is_empty() {
         return nodes.to_vec();
     }
+    if upright[0] {
+        leave_down(&mut segments, bend);
+    }
+    if upright[1] {
+        flip(&mut segments);
+        leave_down(&mut segments, bend);
+        flip(&mut segments);
+    }
     sample_beziers(&segments)
+}
+
+// the first segment leaves straight down, bending no tighter than `bend`
+fn leave_down(segments: &mut [[Pos2; 4]], bend: f32) {
+    let s = &mut segments[0];
+    let len = s[0].distance(s[3]);
+    s[1] = s[0] + egui::vec2(0.0, (len * 0.5).max(bend.min(len)));
+    // next node nearly straight above: loop round underneath
+    let dx = s[3].x - s[0].x;
+    if s[3].y >= s[0].y || dx.abs() >= bend {
+        return;
+    }
+    s[2] = Pos2::new(s[0].x + dx.signum() * bend, s[1].y);
+    let (p2, p3) = (s[2], s[3]);
+    // and leave it the way it arrives, so no corner
+    if let Some(next) = segments.get_mut(1) {
+        let d = (p3 - p2).normalized();
+        next[1] = p3 + d * next[0].distance(next[1]);
+    }
+}
+
+// segments in reverse, each one turned round
+fn flip(segments: &mut [[Pos2; 4]]) {
+    segments.reverse();
+    for s in segments.iter_mut() {
+        s.reverse();
+    }
 }
 
 fn sample_beziers(segments: &[[Pos2; 4]]) -> Vec<Pos2> {
@@ -278,60 +345,28 @@ fn sample_beziers(segments: &[[Pos2; 4]]) -> Vec<Pos2> {
 
 // ---- cable looks ----
 
-// shift along the upward-facing normal (negative `d` = down), so light always comes from above
-fn offset_up(pts: &[Pos2], d: f32) -> Vec<Pos2> {
-    let n = pts.len();
-    (0..n)
-        .map(|i| {
-            let a = pts[i.saturating_sub(1)];
-            let b = pts[(i + 1).min(n - 1)];
-            let t = (b - a).normalized();
-            // light from above and a little to the left, so the side
-            // doesn't flip along near-vertical runs
-            let mut nrm = egui::vec2(-t.y, t.x);
-            if nrm.dot(egui::vec2(-0.35, -1.0)) < 0.0 {
-                nrm = -nrm;
-            }
-            pts[i] + nrm * d
-        })
-        .collect()
+// cable drawn as its cross-section art: each layer stroked along the path, offset sideways
+fn stroke_layers(painter: &egui::Painter, pts: &[Pos2], name: &str, scale: f32) {
+    for l in art::strokes(name) {
+        let path = if l.offset.abs() > 0.01 { offset_side(pts, l.offset * scale) } else { pts.to_vec() };
+        painter.add(egui::Shape::line(path, Stroke::new(l.width * scale, l.color)));
+    }
 }
 
-fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
-    let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
-    Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
-}
-
-// rubber patch cord: shadow, dark outline, body, darker underside, highlight on top
 fn draw_tube(painter: &egui::Painter, pts: &[Pos2], scale: f32, color_index: usize) {
     if pts.len() < 2 {
         return;
     }
-    if color_index == apricott_common::control::RIBBON {
-        return draw_ribbon(painter, pts, scale);
-    }
-    if color_index == apricott_common::control::DATA_CABLE {
-        return draw_data_cable(painter, pts, scale);
-    }
-    let (edge, mid, core) = theme::CABLE_COLORS[color_index % theme::CABLE_COLORS.len()];
-    let w = theme::CABLE_WIDTH * scale;
-    let line = |p: Vec<Pos2>, width: f32, c: Color32| painter.add(egui::Shape::line(p, Stroke::new(width, c)));
-
-    let shadow: Vec<Pos2> = pts.iter().map(|p| *p + egui::vec2(1.5, 3.0) * scale).collect();
-    line(shadow, w + 2.0 * scale, Color32::from_black_alpha(90));
-    line(pts.to_vec(), w + 2.0 * scale, edge);
-    line(pts.to_vec(), w, mid);
-    line(offset_up(pts, -w * 0.22), w * 0.38, mix(mid, edge, 0.45));
-    line(offset_up(pts, w * 0.2), (w * 0.3).max(scale), core);
+    stroke_layers(painter, pts, &tube_art(color_index), scale);
 }
 
-/// The four strand colours of a control cable: (edge, body, highlight).
-pub const RIBBON_STRANDS: [(Color32, Color32, Color32); 4] = [
-    (Color32::from_rgb(90, 18, 16), Color32::from_rgb(196, 48, 40), Color32::from_rgb(255, 120, 100)),
-    (Color32::from_rgb(110, 90, 8), Color32::from_rgb(214, 182, 36), Color32::from_rgb(255, 236, 120)),
-    (Color32::from_rgb(16, 76, 30), Color32::from_rgb(48, 160, 70), Color32::from_rgb(120, 226, 130)),
-    (Color32::from_rgb(10, 50, 110), Color32::from_rgb(40, 110, 200), Color32::from_rgb(110, 176, 255)),
-];
+fn tube_art(color_index: usize) -> String {
+    match color_index {
+        apricott_common::control::RIBBON => "cable/control-ribbon-cross-section".into(),
+        apricott_common::control::DATA_CABLE => "cable/data-cross-section".into(),
+        _ => format!("cable/{}-cross-section", theme::color_name(color_index)),
+    }
+}
 
 // shift sideways by `d` along each point's normal
 fn offset_side(pts: &[Pos2], d: f32) -> Vec<Pos2> {
@@ -346,43 +381,32 @@ fn offset_side(pts: &[Pos2], d: f32) -> Vec<Pos2> {
         .collect()
 }
 
-// 4-pin control cable: four bonded peel-apart strands, each its own colour
-fn draw_ribbon(painter: &egui::Painter, pts: &[Pos2], scale: f32) {
-    let sw = theme::CABLE_WIDTH * scale * 0.42; // one strand
-    let line = |p: Vec<Pos2>, width: f32, c: Color32| painter.add(egui::Shape::line(p, Stroke::new(width, c)));
-    let shadow: Vec<Pos2> = pts.iter().map(|p| *p + egui::vec2(1.5, 3.0) * scale).collect();
-    line(shadow, sw * 4.0 + 2.0 * scale, Color32::from_black_alpha(90));
-    for (k, (edge, mid, core)) in RIBBON_STRANDS.iter().enumerate() {
-        let off = (k as f32 - 1.5) * sw;
-        let strand = offset_side(pts, off);
-        line(strand.clone(), sw + 0.8 * scale, *edge);
-        line(strand.clone(), sw * 0.8, *mid);
-        line(offset_up(&strand, sw * 0.15), (sw * 0.28).max(0.8), *core);
+// ---- path helpers ----
+
+// run pts[0] straight out of the plug, then curve back in before `stop`
+fn plug_end(pts: &mut Vec<Pos2>, edge: i8, up: bool, jack: Option<Pos2>, stop: Option<RoutePt>, scale: f32) {
+    // upright: from the boot end
+    let boot = physics::UPRIGHT_LEAD * scale;
+    let bend = physics::MIN_BEND * scale;
+    if edge != 0 {
+        // out of the end of the side plug
+        let lead = crate::ui::panel::ART_JACK * scale * 1.55;
+        lead_out(pts, egui::vec2(edge as f32, 0.0), lead, lead * 4.0, 0.0);
+    } else if let (true, Some((c, half, _))) = (up, stop) {
+        let reach = (boot * 4.0).max(bend * 1.5).min(pts[0].distance(c) - half.length()).max(boot * 1.5);
+        lead_out(pts, egui::vec2(0.0, 1.0), boot, reach, bend);
+    } else if let (true, Some(j)) = (up, jack) {
+        // the path starts at the boot end: add the stub from the jack
+        pts.insert(0, j);
     }
 }
 
-// data cable: thin, flat and grey, like a network cable
-fn draw_data_cable(painter: &egui::Painter, pts: &[Pos2], scale: f32) {
-    let w = theme::CABLE_WIDTH * scale * 0.55;
-    let line = |p: Vec<Pos2>, width: f32, c: Color32| painter.add(egui::Shape::line(p, Stroke::new(width, c)));
-    let shadow: Vec<Pos2> = pts.iter().map(|p| *p + egui::vec2(1.5, 3.0) * scale).collect();
-    line(shadow, w + 1.5 * scale, Color32::from_black_alpha(80));
-    line(pts.to_vec(), w + 1.2 * scale, Color32::from_rgb(70, 74, 82));
-    line(pts.to_vec(), w, Color32::from_rgb(150, 154, 162));
-    line(offset_up(pts, w * 0.18), (w * 0.22).max(0.8), Color32::from_rgb(200, 204, 210));
-}
-
-// ---- path helpers ----
-
-// leave the first point straight sideways (`side` +1 right, -1 left) for
-// `lead`, then curve into the rest
-fn lead_out(pts: &mut Vec<Pos2>, side: i8, lead: f32) {
+// run straight along `dir` for `lead`, then curve into the rest
+fn lead_out(pts: &mut Vec<Pos2>, dir: egui::Vec2, lead: f32, reach: f32, min_r: f32) {
     let a = pts[0];
-    let dir = egui::vec2(side as f32, 0.0);
     let out = a + dir * lead;
     // rejoin a little way along, heading the way the cable already goes there;
     // cubic tangent at both ends so no corners
-    let reach = lead * 4.0;
     let mut k = 1;
     while k < pts.len() - 1 && pts[k].distance(a) < reach {
         k += 1;
@@ -390,7 +414,7 @@ fn lead_out(pts: &mut Vec<Pos2>, side: i8, lead: f32) {
     let target = pts[k];
     let along = if k + 1 < pts.len() { pts[k + 1] - pts[k] } else { pts[k] - pts[k - 1] };
     let along = if along.length() > 0.01 { along.normalized() } else { (target - out).normalized() };
-    let d = out.distance(target).max(1.0) * 0.4;
+    let d = (out.distance(target).max(1.0) * 0.4).max(min_r);
     let (p0, p1, p2, p3) = (out, out + dir * d, target - along * d, target);
     let curve: Vec<Pos2> = (1..16)
         .map(|i| {

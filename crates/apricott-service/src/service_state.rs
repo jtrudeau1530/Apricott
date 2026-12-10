@@ -68,6 +68,8 @@ pub struct ServiceState {
     pub redo: Vec<Profile>,
     /// The last edit as (what, when), so a slider drag makes one undo step.
     pub last_edit: Option<(u64, std::time::Instant)>,
+    /// Racks loaded so far (undo and redo count), so control edges start over.
+    pub loads: u64,
     /// Last DataProps sent to GUIs, and when.
     pub data_sent: Vec<((u64, u8), Vec<apricott_common::data::Prop>)>,
     pub data_sent_at: Option<std::time::Instant>,
@@ -123,6 +125,7 @@ impl ServiceState {
             undo: Default::default(),
             redo: Vec::new(),
             last_edit: None,
+            loads: 0,
             data_sent_at: None,
             pipewire_mode: false,
             default_patch_added: false,
@@ -550,6 +553,7 @@ impl ServiceState {
         self.decor = profile.decor_json();
         self.default_patch_added = profile.default_patch_added;
         self.cable_seed = 0;
+        self.loads += 1;
 
         let mut missing = Vec::new();
         for pm in &profile.modules {
@@ -831,6 +835,7 @@ fn module_to_ipc(m: &ModuleInstance) -> IpcModule {
         AudioKind::ControlBoard => "control_board",
         AudioKind::HotkeyDetector => "hotkey_detector",
         AudioKind::CompositeController => "composite_controller",
+        AudioKind::AbRouter => "ab_router",
         AudioKind::StreamDeck => "stream_deck",
         AudioKind::DeckPage => "deck_page",
     };

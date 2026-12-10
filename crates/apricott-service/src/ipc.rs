@@ -1,4 +1,5 @@
-use std::io;
+use std::collections::VecDeque;
+use std::io::{self, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 
 use apricott_common::id::{CableId, JackId, ModuleId};
@@ -10,6 +11,33 @@ use crate::service_state::ServiceState;
 struct IpcClient {
     stream: UnixStream,
     reader: FrameReader,
+    // bytes the socket couldn't take yet, sent on the next pass
+    out: VecDeque<u8>,
+}
+
+// a GUI that falls this far behind (unsent bytes) gets dropped
+const MAX_BACKLOG: usize = 64 * 1024 * 1024;
+
+impl IpcClient {
+    // send what the socket takes now, keep the rest
+    fn flush(&mut self) -> io::Result<()> {
+        while !self.out.is_empty() {
+            // a deque, so a partial write doesn't move the whole backlog
+            match self.stream.write(self.out.as_slices().0) {
+                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                Ok(n) => {
+                    self.out.drain(..n);
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        if self.out.len() > MAX_BACKLOG {
+            return Err(io::Error::other("GUI not reading"));
+        }
+        Ok(())
+    }
 }
 
 // ---- single instance ----
@@ -101,31 +129,39 @@ impl IpcServer {
                 Ok((stream, _addr)) => {
                     log::info!("GUI client connected");
 
-                    // send the full state before going non-blocking
+                    // non-blocking from the start: a big rack's state must not
+                    // stall the service while the GUI isn't reading
+                    if let Err(e) = stream.set_nonblocking(true) {
+                        log::warn!("Failed to set new client non-blocking: {e}");
+                        continue;
+                    }
                     let mut client = IpcClient {
                         stream,
                         reader: FrameReader::new(),
+                        out: VecDeque::new(),
                     };
-                    let full_state = state.full_state_message();
-                    let apps = ServerMessage::AppList { apps: state.apps.clone() };
-                    let notices = ServerMessage::RoutingNotices { lines: state.notices.clone() };
-                    let offline = ServerMessage::OfflineModules { uids: state.offline.clone() };
-                    let switches = state.switch_states_msg();
-                    let decks = ServerMessage::DeckList { decks: state.deck_list.clone() };
-                    let ports = ServerMessage::InputPorts { devices: state.input_ports.clone() };
-                    if let Err(e) = wire::write_message(&mut client.stream, &full_state)
-                        .and_then(|_| wire::write_message(&mut client.stream, &apps))
-                        .and_then(|_| wire::write_message(&mut client.stream, &notices))
-                        .and_then(|_| wire::write_message(&mut client.stream, &offline))
-                        .and_then(|_| wire::write_message(&mut client.stream, &switches))
-                        .and_then(|_| wire::write_message(&mut client.stream, &decks))
-                        .and_then(|_| wire::write_message(&mut client.stream, &ports))
-                    {
+                    // queued before the client joins, so it comes before any later event
+                    let first = [
+                        state.full_state_message(),
+                        ServerMessage::AppList { apps: state.apps.clone() },
+                        ServerMessage::RoutingNotices { lines: state.notices.clone() },
+                        ServerMessage::OfflineModules { uids: state.offline.clone() },
+                        state.switch_states_msg(),
+                        ServerMessage::DeckList { decks: state.deck_list.clone() },
+                        ServerMessage::InputPorts { devices: state.input_ports.clone() },
+                    ];
+                    let queued = first.iter().try_for_each(|msg| {
+                        client.out.extend(wire::encode_message(msg)?);
+                        Ok::<(), String>(())
+                    });
+                    if let Err(e) = queued {
                         log::warn!("Failed to send full state to new client: {e}");
                         continue;
                     }
-
-                    client.stream.set_nonblocking(true).ok();
+                    if let Err(e) = client.flush() {
+                        log::warn!("Failed to send full state to new client: {e}");
+                        continue;
+                    }
                     self.clients.push(client);
                 }
                 Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => break,
@@ -171,24 +207,44 @@ impl IpcServer {
 
     /// Send a message to all connected clients.
     pub fn broadcast(&mut self, msg: ServerMessage) {
-        let mut disconnected = Vec::new();
-        for (i, client) in self.clients.iter_mut().enumerate() {
-            if wire::write_message(&mut client.stream, &msg).is_err() {
-                disconnected.push(i);
-            }
+        self.queue(msg);
+        self.flush_all();
+    }
+
+    /// Send all pending events from the service state, and anything still queued.
+    pub fn broadcast_pending(&mut self, state: &mut ServiceState) {
+        for event in state.take_events() {
+            self.queue(event);
         }
-        for i in disconnected.into_iter().rev() {
-            log::info!("GUI client disconnected during broadcast");
-            self.clients.remove(i);
+        self.flush_all();
+    }
+
+    // add a message to every client's backlog
+    fn queue(&mut self, msg: ServerMessage) {
+        match wire::encode_message(&msg) {
+            Ok(frame) => {
+                for client in &mut self.clients {
+                    client.out.extend(&frame);
+                }
+            }
+            // a GUI that misses a full state is out of step: drop it, it
+            // reconnects and gets a fresh one
+            Err(e) if matches!(msg, ServerMessage::FullState { .. }) => {
+                log::warn!("full state not sent, dropping GUI clients: {e}");
+                self.clients.clear();
+            }
+            Err(e) => log::warn!("message not sent: {e}"),
         }
     }
 
-    /// Send all pending events from the service state.
-    pub fn broadcast_pending(&mut self, state: &mut ServiceState) {
-        let events = state.take_events();
-        for event in events {
-            self.broadcast(event);
-        }
+    fn flush_all(&mut self) {
+        self.clients.retain_mut(|c| match c.flush() {
+            Ok(()) => true,
+            Err(e) => {
+                log::info!("GUI client dropped (closed or not reading): {e}");
+                false
+            }
+        });
     }
 }
 
@@ -210,7 +266,8 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
         | ClientMessage::DisconnectAt { .. }
         | ClientMessage::SetCableColor { .. } => state.checkpoint(None),
         ClientMessage::SetDeviceAt { uid, .. } | ClientMessage::SetDevicePort { uid, .. } => state.checkpoint(Some(*uid)),
-        ClientMessage::SetDecor { .. } => state.checkpoint(Some(0)),
+        // a click on decor sends it back unchanged: not an edit
+        ClientMessage::SetDecor { json } if !same_decor(json, &state.decor) => state.checkpoint(Some(0)),
         _ => {}
     }
     match msg {
@@ -342,7 +399,7 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
             }
         }
         ClientMessage::SetDecor { json } => {
-            if state.decor != json {
+            if !same_decor(&json, &state.decor) {
                 state.decor = json;
                 state.dirty = true;
             }
@@ -407,6 +464,15 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
     }
 }
 
+// Decor is the same if its JSON says the same: the GUI may write a loaded
+// rack's decor out with other spacing or added defaults.
+fn same_decor(a: &str, b: &str) -> bool {
+    match (serde_json::from_str::<serde_json::Value>(a), serde_json::from_str::<serde_json::Value>(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
 // A GUI command couldn't be applied: log it and send the true state, so the
 // GUI never shows something that isn't really happening.
 fn resync(state: &mut ServiceState, message: String) {
@@ -414,4 +480,80 @@ fn resync(state: &mut ServiceState, message: String) {
     state.pending_events.push(ServerMessage::Error { message });
     let full = state.full_state_message();
     state.pending_events.push(full);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn a_big_message_waits_for_a_slow_reader() {
+        const N: usize = 4 << 20;
+        let (stream, mut gui) = UnixStream::pair().unwrap();
+        stream.set_nonblocking(true).unwrap();
+        let mut c = IpcClient { stream, reader: FrameReader::new(), out: vec![7; N].into() };
+        // more than the socket holds: the rest waits instead of dropping the GUI
+        assert!(c.flush().is_ok());
+        assert!(!c.out.is_empty());
+        let mut got = 0;
+        let mut buf = vec![0; 1 << 16];
+        while got < N {
+            got += gui.read(&mut buf).unwrap();
+            assert!(c.flush().is_ok());
+        }
+        assert_eq!(got, N);
+    }
+
+    #[test]
+    fn a_gui_too_far_behind_is_dropped() {
+        let (stream, _gui) = UnixStream::pair().unwrap();
+        stream.set_nonblocking(true).unwrap();
+        let mut c = IpcClient { stream, reader: FrameReader::new(), out: vec![7; MAX_BACKLOG + (1 << 20)].into() };
+        assert!(c.flush().is_err());
+    }
+
+    #[test]
+    fn a_new_gui_gets_the_full_state_first() {
+        let path = std::env::temp_dir().join(format!("apricott-test-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let mut server = IpcServer { listener, clients: Vec::new(), socket_path: path.to_string_lossy().into_owned() };
+        let mut gui = UnixStream::connect(&path).unwrap();
+        let mut s = ServiceState::new();
+        server.accept_new(&s);
+        assert_eq!(server.clients.len(), 1);
+        s.pending_events.push(ServerMessage::Pong);
+        server.broadcast_pending(&mut s);
+        let mut reader = FrameReader::new();
+        let mut next = || loop {
+            if let Some(msg) = wire::read_message::<ServerMessage>(&mut gui, &mut reader).unwrap() {
+                return msg;
+            }
+        };
+        assert!(matches!(next(), ServerMessage::FullState { .. }));
+        // six more first messages, then the later event
+        for _ in 0..6 {
+            assert!(!matches!(next(), ServerMessage::Pong));
+        }
+        assert!(matches!(next(), ServerMessage::Pong));
+    }
+
+    #[test]
+    fn unchanged_decor_is_not_an_undo_step() {
+        let mut s = ServiceState::new();
+        let set = |s: &mut ServiceState, json: &str| handle_client_message(s, ClientMessage::SetDecor { json: json.into() });
+        set(&mut s, r#"{"notes":[]}"#);
+        assert_eq!(s.undo.len(), 1);
+        // clicks send the same decor again; out of the merge window, so only
+        // the unchanged check can stop a new step
+        s.last_edit = None;
+        set(&mut s, r#"{"notes":[]}"#);
+        // the same decor written out differently is unchanged too
+        set(&mut s, r#"{ "notes": [] }"#);
+        assert_eq!(s.undo.len(), 1);
+        s.undo_redo(false);
+        assert_eq!(s.decor, "");
+    }
 }

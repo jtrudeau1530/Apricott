@@ -1,6 +1,6 @@
 name = "Composite Controller"
 description = "A -1 to +1 control signal: UP / DN / RST step it or reset it to 0 (click, or wire a Hotkey Detector into their inputs); the dial turns by hand. Six control outputs."
-category = "External Connections"
+category = "Control"
 audio_kind = "composite_controller"
 channels = 0
 

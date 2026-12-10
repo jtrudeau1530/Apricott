@@ -1,4 +1,5 @@
 mod app;
+mod art;
 mod audio;
 mod cable;
 mod decor;

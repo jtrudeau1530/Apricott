@@ -1,0 +1,41 @@
+name = "A/B Router"
+description = "Sends the control signal at IN to output A or output B. TOGGLE or a click on the display switches between A and B; with IN unplugged it sends a steady on signal."
+category = "Switches"
+audio_kind = "ab_router"
+channels = 0
+
+[[jacks]]
+label = "IN"
+type = "input"
+x = 16
+y = 120
+jack_id = 1
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "TOGGLE"
+type = "input"
+x = 48
+y = 120
+jack_id = 2
+jack_style = 1
+signal = "control"
+
+[[jacks]]
+label = "A"
+type = "output"
+x = 16
+y = 196
+jack_id = 3
+jack_style = 2
+signal = "control"
+
+[[jacks]]
+label = "B"
+type = "output"
+x = 48
+y = 196
+jack_id = 4
+jack_style = 2
+signal = "control"

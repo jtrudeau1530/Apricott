@@ -98,6 +98,8 @@ pub struct AppState {
     pub autosave_enabled: bool,
     pub autosave_timer: f32,
     pub save_status: SaveStatus,
+    /// When the rack was last saved (ui time, s), for the "Saved" pill.
+    pub saved_at: Option<f64>,
     pub new_rack_dialog_open: bool,
     pub new_rack_cols: usize,
     pub new_rack_rows: usize,
@@ -201,6 +203,7 @@ impl AppState {
             autosave_enabled: false,
             autosave_timer: AUTOSAVE_INTERVAL,
             save_status: SaveStatus::default(),
+            saved_at: None,
             new_rack_dialog_open: false,
             new_rack_cols: 8,
             new_rack_rows: 2,
@@ -298,9 +301,11 @@ impl AppState {
             }
         }
 
-        self.decor.load(decor);
+        let modules: Vec<([i32; 2], [i32; 2])> = self.modules.values().map(|m| (m.pos, m.size)).collect();
+        self.decor.load(decor, &modules);
         self.dirty = false;
         self.save_status = SaveStatus::Saved;
+        self.saved_at = None;
         log::info!(
             "Applied FullState: {} modules, {} cables, profile={:?}",
             self.modules.len(),
@@ -387,10 +392,11 @@ impl AppState {
         self.profile_save_name.clear();
         self.dirty = false;
         self.save_status = SaveStatus::Saved;
+        self.saved_at = None;
         self.rack_zoom = 1.0;
         self.zoom_target = 1.0;
         self.selected.clear();
-        self.decor.load("");
+        self.decor.load("", &[]);
         self.rack_pan = egui::vec2(40.0, 40.0);
         self.send_ipc_cmd(ClientMessage::NewRack { cols, rows });
     }
@@ -464,8 +470,8 @@ impl AppState {
         }
     }
 
-    /// Save to the current profile, or ask for a name if it has none (Ctrl+S).
-    pub fn save_current(&mut self) {
+    /// Save to the current profile, or ask for a name if it has none (Ctrl+S). `now`: ui time.
+    pub fn save_current(&mut self, now: f64) {
         if self.profile_name.is_empty() {
             self.profile_list = apricott_common::profile::list_profiles();
             self.profile_save_name.clear();
@@ -476,6 +482,7 @@ impl AppState {
             self.send_ipc_cmd(ClientMessage::SaveProfile { name });
             self.dirty = false;
             self.save_status = SaveStatus::Saved;
+            self.saved_at = Some(now);
         }
     }
 
@@ -620,6 +627,15 @@ impl AppState {
         let Some(m) = self.modules.get(info.module_id) else { return 0 };
         let Some(j) = m.jacks.iter().find(|j| j.id == jack_id) else { return 0 };
         edge_of(apricott_common::module::jack_offset(j.offset)[0], m.size[0])
+    }
+
+    /// Plug hangs straight down (control jacks, data jacks off the side edges).
+    pub fn jack_upright(&self, jack_id: JackId) -> bool {
+        match self.jacks.get(jack_id).map(|i| i.signal) {
+            Some(apricott_common::jack::SignalKind::Control) => true,
+            Some(apricott_common::jack::SignalKind::Data) => self.jack_edge(jack_id) == 0,
+            _ => false,
+        }
     }
 
     pub fn jack_world_pos(&self, jack_id: JackId, rack_origin: egui::Pos2) -> Option<egui::Pos2> {

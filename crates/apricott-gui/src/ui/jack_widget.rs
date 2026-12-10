@@ -10,7 +10,7 @@ pub fn draw_jack(
     painter: &egui::Painter,
     state: &mut AppState,
     jack_id: JackId,
-    _kind: JackKind,
+    kind: JackKind,
     label: &str,
     center: egui::Pos2,
     scale: f32,
@@ -56,13 +56,13 @@ pub fn draw_jack(
     };
 
     if signal == apricott_common::jack::SignalKind::Control {
-        super::panel::draw_control_socket(painter, center, jack_size, super::panel::socket_color(_kind), tint);
+        super::panel::draw_control_socket(painter, center, jack_size, kind, tint);
     } else if signal == apricott_common::jack::SignalKind::Data && edge != 0 {
-        super::panel::draw_edge_socket(painter, center, jack_size, edge, _kind, tint);
+        super::panel::draw_edge_socket(painter, center, jack_size, edge, kind, tint);
     } else if signal == apricott_common::jack::SignalKind::Data {
-        super::panel::draw_data_socket(painter, center, jack_size, _kind, tint);
+        super::panel::draw_data_socket(painter, center, jack_size, kind, tint);
     } else {
-        super::panel::draw_socket(painter, center, jack_size, super::panel::socket_color(_kind), tint);
+        super::panel::draw_socket(painter, center, jack_size, kind, tint);
     }
 
     draw_jack_label(painter, center, scale, label);
