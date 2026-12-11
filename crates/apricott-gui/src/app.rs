@@ -32,8 +32,7 @@ impl ApricottApp {
         };
         registry::load_modules(&apricott_common::paths::asset("modules").to_string_lossy());
 
-        let modules = registry::all_module_types();
-        let sprites = SpriteCache::load(&cc.egui_ctx, &modules);
+        let sprites = SpriteCache::load(&cc.egui_ctx);
         install_note_fonts(&cc.egui_ctx);
 
         let mut state = AppState::new(sprites);

@@ -4,7 +4,6 @@ pub mod loader;
 use std::collections::HashMap;
 use egui::{Color32, Rect, TextureHandle};
 
-use apricott_common::module::ModuleType;
 
 /// A named region of a sprite sheet.
 #[derive(Clone)]
@@ -20,7 +19,7 @@ pub struct SpriteCache {
 }
 
 impl SpriteCache {
-    pub fn load(ctx: &egui::Context, modules: &[ModuleType]) -> Self {
+    pub fn load(ctx: &egui::Context) -> Self {
         let mut cache = Self {
             sheets: HashMap::new(),
             regions: HashMap::new(),
@@ -28,9 +27,6 @@ impl SpriteCache {
 
         // shared sheets from assets/sprites/
         let sheets: &[(&str, &str)] = &[
-            ("rack_sheet", "rack_sheet.png"),
-            ("widgets_sheet", "widgets_sheet.png"),
-            ("cable_sheet", "cable_sheet.png"),
             ("logo", "apricott_logo_16_64.png"),
         ];
         for (name, filename) in sheets {
@@ -42,65 +38,9 @@ impl SpriteCache {
             }
         }
 
-        for module_type in modules {
-            Self::load_module_sprites(ctx, &mut cache, module_type);
-        }
-
         atlas::register_regions(&mut cache);
 
         cache
-    }
-
-    fn load_module_sprites(ctx: &egui::Context, cache: &mut SpriteCache, module_type: &ModuleType) {
-        let dir = &module_type.asset_dir;
-
-        let panel_path = format!("{}/panel.png", dir);
-        let panel_sheet_name = &module_type.panel_sprite;
-        if let Some(texture) = loader::load_sprite_sheet(ctx, panel_sheet_name, &panel_path) {
-            let size = texture.size();
-            cache.sheets.insert(panel_sheet_name.clone(), texture);
-            // the panel is the whole image
-            cache.regions.insert(
-                panel_sheet_name.clone(),
-                SpriteRegion {
-                    sheet_name: panel_sheet_name.clone(),
-                    uv: Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                },
-            );
-            let _ = size; // unused, full UV
-        } else {
-            log::warn!("Missing panel texture: {}", panel_path);
-        }
-
-        // jack styles this module uses
-        let mut loaded_styles = std::collections::HashSet::new();
-        for jack_def in &module_type.jack_defs {
-            if loaded_styles.contains(&jack_def.jack_style) {
-                continue;
-            }
-            loaded_styles.insert(jack_def.jack_style);
-
-            let jack_filename = format!("jack_{:02}.png", jack_def.jack_style);
-            let jack_path = format!("{}/{}", dir, jack_filename);
-            let dir_name = std::path::Path::new(dir)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("unknown");
-            let jack_sheet_name = format!("mod_{}_jack_{:02}", dir_name, jack_def.jack_style);
-
-            if let Some(texture) = loader::load_sprite_sheet(ctx, &jack_sheet_name, &jack_path) {
-                cache.sheets.insert(jack_sheet_name.clone(), texture);
-                cache.regions.insert(
-                    jack_sheet_name.clone(),
-                    SpriteRegion {
-                        sheet_name: jack_sheet_name.clone(),
-                        uv: Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    },
-                );
-            } else {
-                log::warn!("Missing jack texture: {}", jack_path);
-            }
-        }
     }
 
     /// Draw a named sprite into a screen rect.
@@ -120,5 +60,21 @@ impl SpriteCache {
 
     pub fn has_sprite(&self, name: &str) -> bool {
         self.regions.contains_key(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn startup_texture_timing() {
+        crate::registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        let ctx = egui::Context::default();
+        let start = std::time::Instant::now();
+        let cache = SpriteCache::load(&ctx);
+        eprintln!("startup PNGs: {:?}, {} textures", start.elapsed(), cache.sheets.len());
+        assert!(cache.has_sprite("logo"));
     }
 }
