@@ -27,6 +27,7 @@ pub fn decode_message<T: DeserializeOwned>(data: &[u8]) -> Result<T, String> {
 /// Buffers stream bytes and yields complete length-prefixed JSON messages.
 pub struct FrameReader {
     buf: Vec<u8>,
+    start: usize,
     broken: bool,
 }
 
@@ -40,6 +41,7 @@ impl FrameReader {
     pub fn new() -> Self {
         Self {
             buf: Vec::with_capacity(4096),
+            start: 0,
             broken: false,
         }
     }
@@ -51,30 +53,40 @@ impl FrameReader {
 
     /// Feed raw bytes into the buffer (from a socket read).
     pub fn feed(&mut self, data: &[u8]) {
+        if self.start > 0 && self.buf.len() + data.len() > self.buf.capacity() {
+            self.buf.drain(..self.start);
+            self.start = 0;
+        }
         self.buf.extend_from_slice(data);
     }
 
     /// Next complete message, or None if not enough data yet.
     /// A frame that doesn't parse is skipped.
     pub fn try_decode<T: DeserializeOwned>(&mut self) -> Result<Option<T>, String> {
-        if self.broken || self.buf.len() < 4 {
+        let buf = &self.buf[self.start..];
+        if self.broken || buf.len() < 4 {
             return Ok(None);
         }
 
-        let len = u32::from_be_bytes([self.buf[0], self.buf[1], self.buf[2], self.buf[3]]) as usize;
+        let len = u32::from_be_bytes([buf[0], buf[1], buf[2], buf[3]]) as usize;
         if len > MAX_FRAME {
             self.buf.clear();
+            self.start = 0;
             self.broken = true;
             return Err(format!("frame too large ({len} bytes, max {MAX_FRAME})"));
         }
 
-        if self.buf.len() < 4 + len {
+        if buf.len() < 4 + len {
             return Ok(None);
         }
 
-        let parsed = serde_json::from_slice(&self.buf[4..4 + len]);
+        let parsed = serde_json::from_slice(&buf[4..4 + len]);
         // the frame is consumed either way, so one bad frame can't jam the stream
-        self.buf.drain(..4 + len);
+        self.start += 4 + len;
+        if self.start == self.buf.len() {
+            self.buf.clear();
+            self.start = 0;
+        }
         parsed.map(Some).map_err(|e| format!("skipped a bad frame: {e}"))
     }
 }
@@ -103,15 +115,20 @@ pub fn read_message<T: DeserializeOwned>(
     if let Some(msg) = decode(frame_reader)? {
         return Ok(Some(msg));
     }
-    let mut tmp = [0u8; 4096];
-    match reader.read(&mut tmp) {
-        Ok(0) => Err(io::Error::new(io::ErrorKind::ConnectionReset, "EOF")),
-        Ok(n) => {
-            frame_reader.feed(&tmp[..n]);
-            decode(frame_reader)
+    let mut tmp = [0u8; 65536];
+    loop {
+        match reader.read(&mut tmp) {
+            Ok(0) => return Err(io::Error::new(io::ErrorKind::ConnectionReset, "EOF")),
+            Ok(n) => {
+                frame_reader.feed(&tmp[..n]);
+                if let Some(msg) = decode(frame_reader)? {
+                    return Ok(Some(msg));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+            Err(e) => return Err(e),
         }
-        Err(ref e) if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
-        Err(e) => Err(e),
     }
 }
 
@@ -128,6 +145,29 @@ mod tests {
         let a: Option<String> = read_message(&mut src, &mut fr).unwrap();
         let b: Option<String> = read_message(&mut src, &mut fr).unwrap();
         assert_eq!((a.as_deref(), b.as_deref()), (Some("one"), Some("two")));
+    }
+
+    #[test]
+    fn available_large_frame_is_read_in_one_pass() {
+        let text = "x".repeat(100_000);
+        let mut bytes = io::Cursor::new(encode_message(&text).unwrap());
+        let mut reader = FrameReader::new();
+        assert_eq!(read_message::<String>(&mut bytes, &mut reader).unwrap(), Some(text));
+    }
+
+    #[test]
+    fn fragmented_frames_survive_buffer_compaction() {
+        let mut reader = FrameReader::new();
+        let frames: Vec<_> = (0..500).flat_map(|i| encode_message(&i).unwrap()).collect();
+        let mut got = Vec::new();
+        for chunk in frames.chunks(13) {
+            reader.feed(chunk);
+            while let Some(n) = reader.try_decode::<usize>().unwrap() {
+                got.push(n);
+            }
+        }
+        assert_eq!(got, (0..500).collect::<Vec<_>>());
+        assert!(!reader.broken());
     }
 
     #[test]

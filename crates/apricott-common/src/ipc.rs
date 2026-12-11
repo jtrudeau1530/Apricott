@@ -23,6 +23,8 @@ pub enum ClientMessage {
     MoveModuleTo { uid: u64, pos: [i32; 2] },
     /// Move several modules at once (a selection), checked as one change.
     MoveModules { moves: Vec<(u64, [i32; 2])> },
+    /// Move modules and their carried decor together.
+    MoveCanvas { moves: Vec<(u64, [i32; 2])>, decor: String },
     ConnectAt { from: (u64, u8), to: (u64, u8), color_index: usize },
     DisconnectAt { from: (u64, u8), to: (u64, u8) },
     SetDeviceAt {

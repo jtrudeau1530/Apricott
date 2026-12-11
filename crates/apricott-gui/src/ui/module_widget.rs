@@ -12,15 +12,10 @@ pub fn draw_module(
     slot_rect: egui::Rect,
 ) {
     // copy out first for the borrow checker
-    let (panel_sprite, type_name, jacks_info, audio_kind, size) = {
+    let (type_name, jacks_info, audio_kind, size) = {
         let module = match state.modules.get(module_id) {
             Some(m) => m,
             None => return,
-        };
-
-        let panel_sprite = match crate::registry::find_module_type(&module.type_name) {
-            Some(mt) => mt.panel_sprite.clone(),
-            None => format!("panel_blank"),
         };
 
         let type_name = module.type_name.clone();
@@ -30,13 +25,12 @@ pub fn draw_module(
             .map(|j| (j.id, j.kind, j.label.clone(), j.offset, j.jack_style, j.jack_id_num, j.signal))
             .collect();
 
-        (panel_sprite, type_name, jacks_info, module.audio_kind, module.size)
+        (type_name, jacks_info, module.audio_kind, module.size)
     };
     // screen px per base px
     let scale = slot_rect.height() / size[1] as f32;
     let board = matches!(audio_kind, AudioKind::ControlBoard | AudioKind::DeckPage);
 
-    let _ = panel_sprite;
     super::panel::draw_panel_sized(painter, slot_rect, scale, egui::Color32::WHITE, !board);
     pair_marks(
         painter,

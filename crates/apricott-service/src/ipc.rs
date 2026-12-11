@@ -261,7 +261,6 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
         ClientMessage::AddModuleAt { .. }
         | ClientMessage::RemoveModuleAt { .. }
         | ClientMessage::MoveModuleTo { .. }
-        | ClientMessage::MoveModules { .. }
         | ClientMessage::ConnectAt { .. }
         | ClientMessage::DisconnectAt { .. }
         | ClientMessage::SetCableColor { .. } => state.checkpoint(None),
@@ -419,6 +418,11 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
         },
         ClientMessage::MoveModuleTo { uid, pos } => {
             if let Err(e) = state.move_module_to(uid, pos) {
+                resync(state, format!("Move failed: {e}"));
+            }
+        }
+        ClientMessage::MoveCanvas { moves, decor } => {
+            if let Err(e) = state.move_canvas(&moves, Some(decor)) {
                 resync(state, format!("Move failed: {e}"));
             }
         }

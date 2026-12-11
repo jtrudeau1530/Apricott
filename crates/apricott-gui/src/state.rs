@@ -40,8 +40,7 @@ pub enum DragState {
         module_type: ModuleType,
         cursor_pos: egui::Pos2,
     },
-    /// Moving a module. `grab` is cursor minus the module's top-left (screen),
-    /// so it doesn't jump under the cursor.
+    /// Moving a module; `grab` is the offset from its top-left in base pixels.
     DraggingModule {
         module_id: ModuleId,
         grab: egui::Vec2,
@@ -154,6 +153,7 @@ pub struct AppState {
     pub routing_notices: Vec<String>,
     /// Visual-only canvas decor (areas, notes, cable clips).
     pub decor: crate::decor::DecorUi,
+    sent_decor: String,
 }
 
 pub struct JackInfo {
@@ -237,12 +237,13 @@ impl AppState {
             input_ports: Vec::new(),
             routing_notices: Vec::new(),
             decor: Default::default(),
+            sent_decor: String::new(),
         }
     }
 
     // ---- loading from the service ----
 
-    /// Rebuild the whole local rack from a FullState, like a profile load.
+    /// Apply the rack state, keeping unchanged modules and cables.
     pub fn apply_full_state(
         &mut self,
         rack_cols: usize,
@@ -254,29 +255,43 @@ impl AppState {
         capture_devices: Vec<(String, String)>,
         decor: &str,
     ) {
-        self.modules = SlotMap::with_key();
-        self.jacks = SlotMap::with_key();
-        self.cables = SlotMap::with_key();
-        self.cable_physics.clear();
+        let wanted: HashMap<_, _> = ipc_modules.iter().map(|m| (m.uid, m.type_name.as_str())).collect();
+        self.modules.retain(|_, m| wanted.get(&m.uid) == Some(&m.type_name.as_str()));
+        self.jacks.retain(|_, j| self.modules.contains_key(j.module_id));
+        self.selected.retain(|id| self.modules.contains_key(*id));
         self.cable_interaction = CableInteraction::default();
         self.drag_state = DragState::default();
         self.drag_cable_physics = None;
-        self.cable_seed = 0;
+        self.pair_drag = None;
+        self.pair_snap = None;
+        self.snap_jack = None;
+        self.hover_jack = None;
+        self.hover_cable = None;
+        self.color_popup = None;
+        self.capturing_key = None;
+        self.box_select = None;
+        self.canvas_panning = false;
         let _ = (rack_cols, rack_rows); // canvas has no fixed rack size
         self.profile_name = profile_name;
         self.alsa_playback_devices = playback_devices;
         self.alsa_capture_devices = capture_devices;
 
-        // same uid and position as the service
+        let mut by_uid: HashMap<_, _> = self.modules.iter().map(|(id, m)| (m.uid, id)).collect();
         for ipc_mod in ipc_modules {
-            if let Some(module_type) = registry::find_module_type(&ipc_mod.type_name) {
-                let module_id = self.insert_module_silent(&module_type, ipc_mod.uid, ipc_mod.pos);
-                if let Some(module) = self.modules.get_mut(module_id) {
-                    module.device_name = ipc_mod.device_name.clone();
-                    module.device_label = ipc_mod.device_label.clone();
-                    module.device_port = ipc_mod.device_port.clone();
-                }
-            }
+            let id = if let Some(id) = by_uid.get(&ipc_mod.uid) {
+                *id
+            } else if let Some(mt) = registry::find_module_type(&ipc_mod.type_name) {
+                let id = self.insert_module_silent(&mt, ipc_mod.uid, ipc_mod.pos);
+                by_uid.insert(ipc_mod.uid, id);
+                id
+            } else {
+                continue;
+            };
+            let module = &mut self.modules[id];
+            module.pos = ipc_mod.pos;
+            module.device_name = ipc_mod.device_name.clone();
+            module.device_label = ipc_mod.device_label.clone();
+            module.device_port = ipc_mod.device_port.clone();
         }
 
         // cables: service jack id -> (module uid, jack number) -> local jack
@@ -292,17 +307,34 @@ impl AppState {
                 service_jack.insert(ipc_jack.jack_id, (ipc_mod.uid, ipc_jack.jack_id_num));
             }
         }
+        let mut wanted = HashMap::new();
         for ipc_cable in ipc_cables {
-            let (Some(f), Some(t)) = (service_jack.get(&ipc_cable.from_jack), service_jack.get(&ipc_cable.to_jack)) else {
-                continue;
-            };
-            if let (Some(&from_jack), Some(&to_jack)) = (jack_lookup.get(f), jack_lookup.get(t)) {
-                self.connect_silent(from_jack, to_jack, ipc_cable.color_index);
+            let (Some(f), Some(t)) = (service_jack.get(&ipc_cable.from_jack), service_jack.get(&ipc_cable.to_jack)) else { continue };
+            if let (Some(&from), Some(&to)) = (jack_lookup.get(f), jack_lookup.get(t)) {
+                wanted.insert((from, to), ipc_cable.color_index);
+            }
+        }
+        self.cables.retain(|_, c| {
+            if let Some(color) = wanted.remove(&(c.from_jack, c.to_jack)) {
+                c.color_index = color;
+                true
+            } else {
+                false
+            }
+        });
+        self.cable_physics.retain(|id, _| self.cables.contains_key(*id));
+        for ipc_cable in ipc_cables {
+            let (Some(f), Some(t)) = (service_jack.get(&ipc_cable.from_jack), service_jack.get(&ipc_cable.to_jack)) else { continue };
+            if let (Some(&from), Some(&to)) = (jack_lookup.get(f), jack_lookup.get(t)) {
+                if let Some(color) = wanted.remove(&(from, to)) {
+                    self.connect_silent(from, to, color);
+                }
             }
         }
 
         let modules: Vec<([i32; 2], [i32; 2])> = self.modules.values().map(|m| (m.pos, m.size)).collect();
         self.decor.load(decor, &modules);
+        self.sent_decor = self.decor.to_json();
         self.dirty = false;
         self.save_status = SaveStatus::Saved;
         self.saved_at = None;
@@ -339,7 +371,7 @@ impl AppState {
         module_id
     }
 
-    // no ipc or sound, for the FullState rebuild
+    // no ipc or sound when applying a FullState
     fn connect_silent(&mut self, from: JackId, to: JackId, color_index: usize) -> Option<CableId> {
         let from_info = self.jacks.get(from)?;
         let to_info = self.jacks.get(to)?;
@@ -422,7 +454,7 @@ impl AppState {
         match &self.drag_state {
             DragState::DraggingModule { module_id, grab, cursor_pos } => {
                 let m = self.modules.get(*module_id)?;
-                Some((*cursor_pos - *grab) - self.rack.module_rect(m.pos, m.size, self.rack_origin).min)
+                Some((*cursor_pos - *grab * self.rack.scale) - self.rack.module_rect(m.pos, m.size, self.rack_origin).min)
             }
             _ => None,
         }
@@ -430,6 +462,11 @@ impl AppState {
 
     /// Move several modules at once (the selection), as one change.
     pub fn move_modules(&mut self, moves: Vec<(ModuleId, [i32; 2])>) {
+        self.move_canvas(moves, false);
+    }
+
+    /// Move modules and their carried decor as one undo step.
+    pub fn move_canvas(&mut self, moves: Vec<(ModuleId, [i32; 2])>, with_decor: bool) {
         let mut ipc = Vec::new();
         for (id, pos) in &moves {
             if let Some(m) = self.modules.get_mut(*id) {
@@ -444,7 +481,14 @@ impl AppState {
         }
         self.ui_sounds.play_module_in();
         self.mark_dirty();
-        self.send_ipc_cmd(ClientMessage::MoveModules { moves: ipc });
+        if with_decor {
+            let decor = self.decor.to_json();
+            self.sent_decor = decor.clone();
+            self.decor.changed = false;
+            self.send_ipc_cmd(ClientMessage::MoveCanvas { moves: ipc, decor });
+        } else {
+            self.send_ipc_cmd(ClientMessage::MoveModules { moves: ipc });
+        }
     }
 
     /// Recolour cables (local + service).
@@ -509,6 +553,10 @@ impl AppState {
     pub fn send_decor(&mut self) {
         self.decor.changed = false;
         let json = self.decor.to_json();
+        if json == self.sent_decor {
+            return;
+        }
+        self.sent_decor = json.clone();
         self.mark_dirty();
         self.send_ipc_cmd(ClientMessage::SetDecor { json });
     }
@@ -679,4 +727,83 @@ pub fn load_catalog_category() -> usize {
 
 pub fn save_catalog_category(k: usize) {
     apricott_common::profile::write_setting(CATALOG_FILE, &format!("category = {k}\n"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use apricott_common::ipc::{IpcCable, IpcJack, IpcModule};
+
+    fn state() -> AppState {
+        registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        AppState::new(SpriteCache { sheets: HashMap::new(), regions: HashMap::new() })
+    }
+
+    fn module(uid: u64, x: i32) -> IpcModule {
+        let mt = registry::find_module_type("Amplifier").unwrap();
+        IpcModule {
+            module_id: uid, uid, pos: [x, 0], type_name: mt.name, slot_index: 0,
+            jacks: mt.jack_defs.iter().map(|j| IpcJack {
+                jack_id: uid * 100 + j.jack_id as u64, jack_id_num: j.jack_id,
+                kind: format!("{:?}", j.kind), label: j.label.clone(), offset: j.offset,
+                jack_style: j.jack_style, signal: j.signal,
+            }).collect(),
+            audio_kind: "lua_processor".into(), device_name: "1.0".into(),
+            device_label: String::new(), device_port: String::new(), params: vec![],
+        }
+    }
+
+    fn apply(s: &mut AppState, modules: &[IpcModule], cables: &[IpcCable], decor: &str) {
+        s.apply_full_state(8, 2, modules, cables, "Test".into(), vec![], vec![], decor);
+    }
+
+    #[test]
+    fn full_state_preserves_cable_physics_and_module_selection() {
+        let mut s = state();
+        let mut modules = vec![module(1, 0), module(2, 600)];
+        let cables = vec![IpcCable { cable_id: 1, from_jack: 103, to_jack: 201, color_index: 0 }];
+        apply(&mut s, &modules, &cables, "");
+        let m = s.modules.keys().next().unwrap();
+        s.selected.insert(m);
+        let c = s.cables.keys().next().unwrap();
+        s.cable_physics.get_mut(&c).unwrap().nodes.push(egui::pos2(123.0, 456.0));
+        modules.reverse();
+        modules[0].pos[1] = 1000;
+        apply(&mut s, &modules, &cables, "");
+        assert!(s.selected.contains(&m));
+        assert_eq!(s.modules[m].uid, 1);
+        assert_eq!(s.cable_physics[&c].nodes, vec![egui::pos2(123.0, 456.0)]);
+        assert_eq!(s.cable_key(c), Some(((1, 3), (2, 1))));
+        apply(&mut s, &modules[..1], &[], "");
+        assert!(s.selected.is_empty());
+        assert!(s.cables.is_empty() && s.cable_physics.is_empty());
+    }
+
+    #[test]
+    fn unchanged_loaded_decor_does_not_mark_the_rack_unsaved() {
+        let mut s = state();
+        apply(&mut s, &[], &[], r#"{"notes":[]}"#);
+        s.decor.changed = true;
+        s.send_decor();
+        assert!(!s.dirty);
+        assert!(!s.decor.changed);
+    }
+
+    #[test]
+    fn full_state_clears_references_to_removed_items() {
+        let mut s = state();
+        apply(&mut s, &[module(1, 0)], &[], "");
+        let id = s.modules.keys().next().unwrap();
+        let jack = s.modules[id].jacks[0].id;
+        s.selected.insert(id);
+        s.snap_jack = Some(jack);
+        s.hover_jack = Some(jack);
+        s.capturing_key = Some((id, 0));
+        apply(&mut s, &[], &[], "");
+        assert!(s.modules.is_empty() && s.jacks.is_empty());
+        assert!(s.selected.is_empty());
+        assert!(s.snap_jack.is_none() && s.hover_jack.is_none() && s.capturing_key.is_none());
+        apply(&mut s, &[module(2, 0)], &[], "");
+        assert!(!s.modules.contains_key(id));
+    }
 }

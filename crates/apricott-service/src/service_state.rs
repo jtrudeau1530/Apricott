@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use slotmap::SlotMap;
 
@@ -195,6 +195,8 @@ impl ServiceState {
             return Err(format!("position {pos:?} overlaps another module"));
         }
         let id = self.insert_module(&module_type, uid, pos);
+        self.dirty = true;
+        self.notify_engine();
         if let Some(module) = self.modules.get(id) {
             self.pending_events.push(ServerMessage::ModuleAdded { module: module_to_ipc(module) });
         }
@@ -358,6 +360,10 @@ impl ServiceState {
     /// Move several modules as one change; fails (moving nothing) if the
     /// result would have any overlap.
     pub fn move_modules(&mut self, moves: &[(u64, [i32; 2])]) -> Result<(), String> {
+        self.move_canvas(moves, None)
+    }
+
+    pub fn move_canvas(&mut self, moves: &[(u64, [i32; 2])], decor: Option<String>) -> Result<(), String> {
         let mut layout: Vec<(ModuleId, [i32; 2], bool, [i32; 2])> = self.modules.iter().map(|(id, m)| (id, m.pos, false, m.size)).collect();
         for (uid, pos) in moves {
             let id = self.module_by_uid(*uid).ok_or(format!("no module {uid}"))?;
@@ -373,9 +379,18 @@ impl ServiceState {
                 }
             }
         }
+        let moved = layout.iter().any(|(id, pos, _, _)| self.modules[*id].pos != *pos);
+        if !moved && decor.as_ref().is_none_or(|d| *d == self.decor) {
+            return Ok(());
+        }
+        self.checkpoint(None);
+        if let Some(decor) = decor {
+            self.decor = decor;
+        }
         for (id, pos, moved, _) in layout {
             if moved {
                 if let Some(m) = self.modules.get_mut(id) {
+                    self.routing_dirty |= m.audio_kind == AudioKind::HardwareInput && !m.device_port.is_empty() && m.pos != pos;
                     m.pos = pos;
                 }
             }
@@ -392,6 +407,7 @@ impl ServiceState {
             return Err(format!("position {pos:?} overlaps another module"));
         }
         if let Some(m) = self.modules.get_mut(id) {
+            self.routing_dirty |= m.audio_kind == AudioKind::HardwareInput && !m.device_port.is_empty() && m.pos != pos;
             m.pos = pos;
         }
         self.dirty = true;
@@ -454,7 +470,6 @@ impl ServiceState {
         self.apply_profile(&prev);
         self.profile_name = name;
         self.dirty = true;
-        self.routing_dirty = true;
         let full = self.full_state_message();
         self.pending_events.push(full);
     }
@@ -543,48 +558,92 @@ impl ServiceState {
     }
 
     pub fn apply_profile(&mut self, profile: &Profile) -> Vec<String> {
-        self.modules = SlotMap::with_key();
-        self.jacks = SlotMap::with_key();
-        self.cables = SlotMap::with_key();
         self.slot_count = profile.slot_count;
         self.row_count = profile.row_count;
         self.slots = vec![None; profile.slot_count * profile.row_count];
         self.next_cable_color = profile.next_cable_color;
         self.decor = profile.decor_json();
         self.default_patch_added = profile.default_patch_added;
-        self.cable_seed = 0;
         self.loads += 1;
 
+        let wanted: HashMap<_, _> = profile.modules.iter().map(|m| (Profile::module_uid(m), m.type_name.as_str())).collect();
+        let mut routing_changed = false;
+        self.modules.retain(|_, m| {
+            let keep = wanted.get(&m.uid) == Some(&m.type_name.as_str());
+            routing_changed |= !keep;
+            keep
+        });
+        self.jacks.retain(|_, j| self.modules.contains_key(j.module_id));
+        let mut by_uid: HashMap<_, _> = self.modules.iter().map(|(id, m)| (m.uid, id)).collect();
         let mut missing = Vec::new();
         for pm in &profile.modules {
-            match registry::find_module_type(&pm.type_name) {
-                Some(module_type) => {
-                    // old slot-based profiles: uid from the slot, position from the old layout
-                    let id = self.insert_module(&module_type, Profile::module_uid(pm), profile.module_pos(pm));
-                    if let (Some(d), Some(m)) = (&pm.device_name, self.modules.get_mut(id)) {
-                        m.device_name = d.clone();
-                    }
-                    if let (Some(l), Some(m)) = (&pm.device_label, self.modules.get_mut(id)) {
-                        m.device_label = l.clone();
-                    }
-                    if let (Some(p), Some(m)) = (&pm.device_port, self.modules.get_mut(id)) {
-                        m.device_port = p.clone();
-                    }
+            let uid = Profile::module_uid(pm);
+            let id = if let Some(id) = by_uid.get(&uid) {
+                *id
+            } else if let Some(mt) = registry::find_module_type(&pm.type_name) {
+                let id = self.insert_module(&mt, uid, profile.module_pos(pm));
+                by_uid.insert(uid, id);
+                routing_changed = true;
+                id
+            } else {
+                if !missing.contains(&pm.type_name) {
+                    missing.push(pm.type_name.clone());
                 }
-                None => {
-                    if !missing.contains(&pm.type_name) {
-                        missing.push(pm.type_name.clone());
-                    }
-                }
-            }
+                continue;
+            };
+            let m = &mut self.modules[id];
+            let device = pm.device_name.clone().unwrap_or_else(|| "default".into());
+            let port = pm.device_port.clone().unwrap_or_default();
+            routing_changed |= m.device_name != device || m.device_port != port;
+            let pos = profile.module_pos(pm);
+            routing_changed |= m.audio_kind == AudioKind::HardwareInput && !m.device_port.is_empty() && m.pos != pos;
+            m.pos = pos;
+            m.device_name = device;
+            m.device_label = pm.device_label.clone().unwrap_or_default();
+            m.device_port = port;
         }
+
+        let jacks: HashMap<_, _> = self.modules.values().flat_map(|m| m.jacks.iter().map(move |j| ((m.uid, j.jack_id_num), j.id))).collect();
+        let mut occupied = HashSet::new();
+        let mut wanted = HashMap::new();
         for pc in &profile.cables {
             let (fu, tu) = Profile::cable_uids(pc);
-            if let (Some(f), Some(t)) = (self.jack_at((fu, pc.from_jack_id)), self.jack_at((tu, pc.to_jack_id))) {
-                self.connect(f, t, pc.color_index);
+            let (Some(&f), Some(&t)) = (jacks.get(&(fu, pc.from_jack_id)), jacks.get(&(tu, pc.to_jack_id))) else { continue };
+            let (from, to) = (&self.jacks[f], &self.jacks[t]);
+            if from.kind != JackKind::Output || to.kind != JackKind::Input || from.module_id == to.module_id
+                || from.signal != to.signal || occupied.contains(&f) || occupied.contains(&t) {
+                continue;
+            }
+            occupied.extend([f, t]);
+            let color = match from.signal {
+                SignalKind::Control => apricott_common::control::RIBBON,
+                SignalKind::Data => apricott_common::control::DATA_CABLE,
+                SignalKind::Audio => pc.color_index,
+            };
+            wanted.insert((f, t), color);
+        }
+        self.cables.retain(|_, c| {
+            if let Some(color) = wanted.remove(&(c.from_jack, c.to_jack)) {
+                c.color_index = color;
+                true
+            } else {
+                routing_changed = true;
+                false
+            }
+        });
+        for pc in &profile.cables {
+            let (fu, tu) = Profile::cable_uids(pc);
+            let (Some(&from_jack), Some(&to_jack)) = (jacks.get(&(fu, pc.from_jack_id)), jacks.get(&(tu, pc.to_jack_id))) else { continue };
+            if let Some(color_index) = wanted.remove(&(from_jack, to_jack)) {
+                self.cables.insert_with_key(|id| Cable { id, from_jack, to_jack, color_index });
+                routing_changed = true;
             }
         }
         self.cable_seed = self.cables.len() as u32;
+        self.dirty = true;
+        if routing_changed {
+            self.notify_engine();
+        }
         missing
     }
 
@@ -636,7 +695,7 @@ impl ServiceState {
         }
         if !old.is_empty() {
             self.dirty = true;
-            self.routing_dirty = true;
+            self.notify_engine();
         }
         !old.is_empty()
     }
@@ -743,8 +802,6 @@ impl ServiceState {
             }
         }
 
-        self.dirty = true;
-        self.notify_engine();
         module_id
     }
 
@@ -867,5 +924,151 @@ fn module_to_ipc(m: &ModuleInstance) -> IpcModule {
         params: m.params.clone(),
         uid: m.uid,
         pos: m.pos,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rack(count: usize) -> Profile {
+        registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        let modules = (0..count).map(|i| apricott_common::profile::ProfileModule {
+            type_name: "Amplifier".into(), slot_index: i, uid: Some(i as u64 + 1),
+            pos: Some([i as i32 * 600, 0]), device_name: Some("1.0".into()),
+            device_label: None, device_port: None,
+        }).collect();
+        let cables = (1..count).flat_map(|i| (0..2).map(move |ch| apricott_common::profile::ProfileCable {
+            from_slot: i - 1, to_slot: i, from_uid: Some(i as u64), to_uid: Some(i as u64 + 1),
+            from_jack_id: 3 + ch, to_jack_id: 1 + ch, color_index: 0,
+        })).collect();
+        Profile { modules, cables, module_w: Some(apricott_common::module::MODULE_W), ..Default::default() }
+    }
+
+    #[test]
+    fn visual_undo_keeps_ids_and_audio_routes() {
+        let mut s = ServiceState::new();
+        s.apply_profile(&rack(3));
+        let ids: Vec<_> = s.modules.keys().collect();
+        let jacks: Vec<_> = s.jacks.keys().collect();
+        let cables: Vec<_> = s.cables.keys().collect();
+        s.pending_events.clear();
+        s.routing_dirty = false;
+        let before = serde_json::to_value(s.to_profile()).unwrap();
+        s.move_canvas(&[(1, [0, 1000])], Some(r#"{"clips":[],"notes":[]}"#.into())).unwrap();
+        assert_eq!(s.undo.len(), 1);
+        let after = serde_json::to_value(s.to_profile()).unwrap();
+        for _ in 0..10 {
+            s.undo_redo(false);
+            assert_eq!(serde_json::to_value(s.to_profile()).unwrap(), before);
+            s.undo_redo(true);
+            assert_eq!(serde_json::to_value(s.to_profile()).unwrap(), after);
+            assert_eq!(s.modules.keys().collect::<Vec<_>>(), ids);
+            assert_eq!(s.jacks.keys().collect::<Vec<_>>(), jacks);
+            assert_eq!(s.cables.keys().collect::<Vec<_>>(), cables);
+            assert!(!s.routing_dirty);
+        }
+        assert!(s.pending_events.iter().all(|e| matches!(e, ServerMessage::FullState { .. })));
+    }
+
+    #[test]
+    fn invalid_or_unchanged_move_keeps_history() {
+        let mut s = ServiceState::new();
+        s.apply_profile(&rack(2));
+        s.move_modules(&[(1, [0, 1000])]).unwrap();
+        s.undo_redo(false);
+        let before = serde_json::to_value(s.to_profile()).unwrap();
+        assert!(s.move_canvas(&[(1, [600, 0])], Some("changed".into())).is_err());
+        s.move_modules(&[(1, [0, 0])]).unwrap();
+        assert!(s.undo.is_empty());
+        assert_eq!(s.redo.len(), 1);
+        assert_eq!(serde_json::to_value(s.to_profile()).unwrap(), before);
+    }
+
+    #[test]
+    fn restoring_connections_keeps_unaffected_cables() {
+        let mut s = ServiceState::new();
+        let mut p = rack(3);
+        s.apply_profile(&p);
+        let from = s.jack_at((1, 3)).unwrap();
+        let to = s.jack_at((2, 1)).unwrap();
+        let id = s.cables.iter().find(|(_, c)| c.from_jack == from && c.to_jack == to).unwrap().0;
+        p.cables.pop();
+        p.cables[0].color_index = 4;
+        s.routing_dirty = false;
+        s.apply_profile(&p);
+        assert!(s.routing_dirty);
+        assert_eq!(s.cables.len(), 3);
+        assert_eq!(s.cables[id].color_index, 4);
+        assert_eq!((s.cables[id].from_jack, s.cables[id].to_jack), (from, to));
+        s.apply_profile(&rack(3));
+        assert_eq!(s.cables.len(), 4);
+        assert!(s.cables.contains_key(id));
+    }
+
+    #[test]
+    fn old_profiles_keep_the_default_audio_device() {
+        let mut s = ServiceState::new();
+        let mut p = rack(1);
+        p.modules[0].type_name = "Hardware Output".into();
+        p.modules[0].device_name = None;
+        s.apply_profile(&p);
+        assert_eq!(s.modules.values().next().unwrap().device_name, "default");
+        let snapshot = snapshot::build_snapshot(&s);
+        assert!(matches!(&snapshot.nodes[0].kind, crate::engine::graph::NodeKind::HardwareOutput { device_name } if device_name == "default"));
+    }
+
+    #[test]
+    fn moving_an_input_with_a_selected_port_updates_routing() {
+        let mut s = ServiceState::new();
+        let mut p = rack(2);
+        p.cables.clear();
+        for (i, m) in p.modules.iter_mut().enumerate() {
+            m.type_name = "Hardware Input".into();
+            m.device_name = Some("test_card".into());
+            m.device_port = Some(format!("port_{i}"));
+        }
+        s.apply_profile(&p);
+        s.routing_dirty = false;
+        s.move_modules(&[(1, [0, 1000])]).unwrap();
+        assert!(s.routing_dirty);
+        s.routing_dirty = false;
+        s.undo_redo(false);
+        assert!(s.routing_dirty);
+        s.routing_dirty = false;
+        s.redo.clear();
+        s.move_module_to(1, [0, 1000]).unwrap();
+        assert!(s.routing_dirty);
+    }
+
+    #[test]
+    fn empty_profile_removes_the_audio_graph() {
+        let mut s = ServiceState::new();
+        s.apply_profile(&rack(2));
+        s.routing_dirty = false;
+        s.apply_profile(&Profile::default());
+        assert!(s.routing_dirty);
+        assert!(s.modules.is_empty() && s.jacks.is_empty() && s.cables.is_empty());
+    }
+
+    #[test]
+    #[ignore]
+    fn large_rack_timing() {
+        let profile = rack(500);
+        let mut s = ServiceState::new();
+        let start = std::time::Instant::now();
+        s.apply_profile(&profile);
+        eprintln!("500-module load: {:?}", start.elapsed());
+        s.pending_events.clear();
+        s.checkpoint(None);
+        s.move_module_to(1, [0, 1000]).unwrap();
+        let start = std::time::Instant::now();
+        for _ in 0..50 {
+            s.undo_redo(false);
+            s.undo_redo(true);
+            s.pending_events.clear();
+        }
+        eprintln!("100 undo/redo operations: {:?}", start.elapsed());
+        assert_eq!(s.cables.len(), 998);
     }
 }

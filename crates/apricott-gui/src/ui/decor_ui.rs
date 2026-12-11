@@ -737,8 +737,7 @@ fn commit_move(
         return;
     }
     let moves = carried.iter().map(|(id, p)| (*id, [p[0] + delta[0], p[1] + delta[1]])).collect();
-    state.send_decor();
-    state.move_modules(moves);
+    state.move_canvas(moves, true);
 }
 
 // everything back where it was

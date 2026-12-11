@@ -117,7 +117,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 DragState::DraggingModule { module_id, grab, .. } => {
                     let primary = state.modules.get(*module_id)?.pos;
                     let psize = state.modules.get(*module_id)?.size;
-                    let raw = state.rack.to_canvas(pos - *grab, origin);
+                    let raw = state.rack.to_canvas(pos - *grab * state.rack.scale, origin);
                     let others: Vec<([i32; 2], [i32; 2])> =
                         ids.iter().filter(|(id, _, _)| !state.selected.contains(id)).map(|(_, p, sz)| (*p, *sz)).collect();
                     let (target, g, t) = align(raw, psize, &others);
@@ -371,7 +371,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                             // decor selected too: it all moves together
                             if state.decor.selection().is_empty() || !decor_ui::start_group_move(state, pos, origin) {
                                 let top_left = state.rack.module_rect(p, sz, origin).min;
-                                state.drag_state = DragState::DraggingModule { module_id: id, grab: pos - top_left, cursor_pos: pos };
+                                state.drag_state = DragState::DraggingModule { module_id: id, grab: (pos - top_left) / state.rack.scale, cursor_pos: pos };
                             }
                         }
                         None if additive => state.box_select = Some(pos),
@@ -793,6 +793,58 @@ fn nearest_valid_jack(state: &AppState, pos: egui::Pos2, radius: f32) -> Option<
 mod tests {
     use super::*;
     const STD: [i32; 2] = [MODULE_W, MODULE_H];
+
+    #[test]
+    fn zoom_keeps_the_grabbed_point_under_the_pointer() {
+        crate::registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        let ctx = egui::Context::default();
+        let mut state = AppState::new(crate::sprite::SpriteCache { sheets: Default::default(), regions: Default::default() });
+        state.ui_sounds.muted = true;
+        state.fit_view_pending = false;
+        let mt = crate::registry::find_module_type("Amplifier").unwrap();
+        let id = state.add_module_at(&mt, [0, 0]);
+        let other = state.add_module_at(&mt, [600, 0]);
+        let modifiers = egui::Modifiers::default();
+        let mut time = 0.0;
+        let mut frame = |state: &mut AppState, events| {
+            time += 1.0 / 60.0;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0))),
+                time: Some(time), events, ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| draw(ctx, state));
+        };
+        frame(&mut state, vec![]);
+        let grab = egui::vec2(60.0, 12.0);
+        let press = state.rack_origin + grab * state.rack.scale;
+        frame(&mut state, vec![egui::Event::PointerMoved(press), egui::Event::PointerButton {
+            pos: press, button: egui::PointerButton::Primary, pressed: true, modifiers,
+        }]);
+        let cursor = press + egui::vec2(40.0, 40.0);
+        frame(&mut state, vec![egui::Event::PointerMoved(cursor)]);
+        assert!(matches!(state.drag_state, DragState::DraggingModule { .. }));
+        state.selected.insert(other);
+        let zoom = state.rack_zoom;
+        for wheel in [120.0, -240.0] {
+            frame(&mut state, vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, wheel), modifiers,
+            }]);
+            for _ in 0..30 {
+                let offset = state.drag_delta().unwrap();
+                let held = state.rack.module_rect(state.modules[id].pos, mt.size, state.rack_origin).translate(offset);
+                assert!((held.min + grab * state.rack.scale - cursor).length() < 0.01);
+                frame(&mut state, vec![]);
+            }
+        }
+        assert_ne!(state.rack_zoom, zoom);
+        let held = state.rack.module_rect(state.modules[id].pos, mt.size, state.rack_origin).translate(state.drag_delta().unwrap());
+        let expected = snap(state.rack.to_canvas(held.min, state.rack_origin));
+        frame(&mut state, vec![egui::Event::PointerButton {
+            pos: cursor, button: egui::PointerButton::Primary, pressed: false, modifiers,
+        }]);
+        assert_eq!(state.modules[id].pos, expected);
+        assert_eq!(state.modules[other].pos, [expected[0] + 600, expected[1]]);
+    }
 
     #[test]
     fn align_snaps_to_grid_when_nothing_is_near() {

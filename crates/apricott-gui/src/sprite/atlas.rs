@@ -17,28 +17,6 @@ fn region(sheet: &str, x: f32, y: f32, w: f32, h: f32, sheet_w: f32, sheet_h: f3
 }
 
 pub fn register_regions(cache: &mut SpriteCache) {
-    // rack_sheet.png: 256x256, rack section with the rails baked in
-    let (sw, sh) = (256.0, 256.0);
-    let s = "rack_sheet";
-    cache.regions.insert("rack_tile".into(), region(s, 0.0, 0.0, 256.0, 256.0, sw, sh));
-
-    // apricott_logo_16_64.png: standalone 64x16 sprite loaded as its own sheet
     let s = "logo";
     cache.regions.insert("logo".into(), region(s, 0.0, 0.0, 64.0, 16.0, 64.0, 16.0));
-
-    // widgets_sheet.png: 128x128
-    let (sw, sh) = (128.0, 128.0);
-    let s = "widgets_sheet";
-    cache.regions.insert("led_off".into(), region(s, 0.0, 0.0, 8.0, 8.0, sw, sh));
-    cache.regions.insert("led_green".into(), region(s, 8.0, 0.0, 8.0, 8.0, sw, sh));
-    cache.regions.insert("led_red".into(), region(s, 16.0, 0.0, 8.0, 8.0, sw, sh));
-    cache.regions.insert("button_up".into(), region(s, 0.0, 8.0, 16.0, 12.0, sw, sh));
-    cache.regions.insert("button_down".into(), region(s, 16.0, 8.0, 16.0, 12.0, sw, sh));
-
-    // cable_sheet.png: 64x64
-    let (sw, sh) = (64.0, 64.0);
-    let s = "cable_sheet";
-    cache.regions.insert("cable_connector".into(), region(s, 0.0, 0.0, 16.0, 16.0, sw, sh));
-
-    // module panels and jacks are loaded per module in load_module_sprites()
 }
