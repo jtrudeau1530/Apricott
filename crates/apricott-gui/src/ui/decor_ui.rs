@@ -26,9 +26,9 @@ fn live_jack_pos(state: &AppState, jack: JackId, origin: egui::Pos2) -> Option<e
     state.jack_world_pos(jack, origin)
 }
 
-// `r` (canvas px) overlaps a module not in `skip`
+// `r` (canvas px) overlaps a module not in `skip`, or a missing mod's space
 fn clip_on_module(state: &AppState, r: [i32; 4], skip: &[ModuleId]) -> bool {
-    state.modules.iter().filter(|(id, _)| !skip.contains(id)).any(|(_, m)| overlaps_sized(m.pos, m.size, [r[0], r[1]], [r[2], r[3]]))
+    state.taken_except(|id| skip.contains(&id)).any(|(p, sz)| overlaps_sized(p, sz, [r[0], r[1]], [r[2], r[3]]))
 }
 
 // change clip `i`, unless that puts it on a module
@@ -686,13 +686,7 @@ fn move_conflicts(state: &AppState, what: DecorRef, orig: [i32; 2], turned: bool
         .map(|(_, (p, sz))| [p[0], p[1], sz[0], sz[1]])
         .filter(|r| clip_on_module(state, *r, &skip))
         .collect();
-    let left: Vec<_> = state
-        .modules
-        .iter()
-        .filter(|(id, _)| !skip.contains(id))
-        .map(|(_, m)| (m.pos, m.size))
-        .chain(still.into_iter().map(|(_, b)| b))
-        .collect();
+    let left: Vec<_> = state.taken_except(|id| skip.contains(&id)).chain(still.into_iter().map(|(_, b)| b)).collect();
     let modules = skip
         .into_iter()
         .filter(|id| state.modules.get(*id).is_some_and(|m| left.iter().any(|(q, qs)| overlaps_sized(*q, *qs, m.pos, m.size))))
@@ -1170,5 +1164,48 @@ fn note_editor(ctx: &egui::Context, state: &mut AppState) {
     if outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         state.decor.note_edit = None;
         ctx.data_mut(|m| m.remove::<bool>(fid));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decor::Area;
+    use apricott_common::module::default_size;
+
+    #[test]
+    fn an_area_cant_carry_a_module_onto_missing_mods_space() {
+        crate::registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        let mut state = AppState::new(crate::sprite::SpriteCache { sheets: Default::default(), regions: Default::default() });
+        state.ui_sounds.muted = true;
+        let mt = crate::registry::find_module_type("Amplifier").unwrap();
+        let id = state.add_module_at(&mt, [0, 0]);
+        state.reserved = vec![([400, 0], default_size())];
+        state.decor.model.areas.push(Area { rect: [-16, -16, MODULE_W + 32, MODULE_H + 32], color: 0, label: String::new() });
+
+        // the area and its module dragged onto the reserved space
+        let what = DecorRef::Area(0);
+        state.decor.set_pos(what, [384, -16]);
+        state.modules[id].pos = [400, 0];
+        let carried = vec![(id, [0, 0])];
+        let (_, blocked) = move_conflicts(&state, what, [-16, -16], false, &carried, &[]);
+        assert_eq!(blocked, vec![id]);
+        commit_move(&mut state, what, [-16, -16], carried, vec![], vec![], false);
+        assert_eq!(state.modules[id].pos, [0, 0]);
+        assert_eq!(state.decor.rect_of(what).map(|r| [r[0], r[1]]), Some([-16, -16]));
+    }
+
+    #[test]
+    fn a_clip_cant_go_on_missing_mods_space() {
+        let mut state = AppState::new(crate::sprite::SpriteCache { sheets: Default::default(), regions: Default::default() });
+        state.ui_sounds.muted = true;
+        state.reserved = vec![([400, 0], default_size())];
+        state.decor.model.clips.push(Clip { pos: [0, 0], slots: 4, vertical: false, held: Vec::new() });
+
+        edit_clip(&mut state, 0, |c| c.pos = [400, 16]);
+        assert_eq!(state.decor.model.clips[0].pos, [0, 0]);
+        // still free to move elsewhere
+        edit_clip(&mut state, 0, |c| c.pos = [16, 16]);
+        assert_eq!(state.decor.model.clips[0].pos, [16, 16]);
     }
 }

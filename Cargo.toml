@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/apricott-common", "crates/apricott-service", "crates/apricott-gui", "crates/apricott-sm"]
+members = ["crates/apricott-common", "crates/apricott-service", "crates/apricott-gui", "crates/apricott-sm", "crates/apricott-mod", "crates/apricott-modhost"]
 default-members = ["crates/apricott-gui"]
 resolver = "2"
 

@@ -32,7 +32,12 @@ pub fn draw_module(
     let scale = slot_rect.height() / size[1] as f32;
     let board = matches!(audio_kind, AudioKind::ControlBoard | AudioKind::DeckPage);
 
-    super::panel::draw_panel_sized(painter, slot_rect, scale, egui::Color32::WHITE, !board);
+    let is_mod = cfg!(feature = "mods") && audio_kind == AudioKind::Mod;
+    #[cfg(feature = "mods")]
+    let is_mod = is_mod && draw_mod(ui, painter, state, module_id, slot_rect, scale, &type_name);
+    if !is_mod {
+        super::panel::draw_panel_sized(painter, slot_rect, scale, egui::Color32::WHITE, !board);
+    }
     pair_marks(
         painter,
         slot_rect,
@@ -62,7 +67,7 @@ pub fn draw_module(
         _ if type_name == "Amplifier" => draw_gain_knob(ui, painter, state, module_id, slot_rect),
         _ => {}
     }
-    if type_name != "Amplifier" && !matches!(
+    if type_name != "Amplifier" && !is_mod && !matches!(
         audio_kind,
         AudioKind::HardwareOutput
             | AudioKind::HardwareInput
@@ -109,6 +114,17 @@ pub fn draw_module(
             &type_name, jack_style, signal, edge,
         );
     }
+}
+
+// a mod module's own panel; false if its mod isn't loaded
+#[cfg(feature = "mods")]
+fn draw_mod(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppState, module_id: ModuleId, rect: egui::Rect, scale: f32, type_name: &str) -> bool {
+    let Some(loaded) = apricott_mod::registry::find(type_name) else { return false };
+    let Some(uid) = state.modules.get(module_id).map(|m| m.uid) else { return false };
+    let Some(mut host) = crate::state::AppModHost::new(state, module_id, &loaded.manifest) else { return false };
+    let salt = egui::Id::new(("mod", uid));
+    super::mod_panel::draw(ui, painter, loaded.as_ref().into(), rect, scale, &mut host, salt);
+    true
 }
 
 fn draw_device_selector(
@@ -278,7 +294,21 @@ pub fn draw_preview(
     let scale = rect.height() / module_type.size[1] as f32;
     let _ = sprites;
     let board = matches!(module_type.audio_kind, AudioKind::ControlBoard | AudioKind::DeckPage);
-    super::panel::draw_panel_sized(painter, rect, scale, tint, !board);
+    #[cfg(feature = "mods")]
+    let loaded = apricott_mod::registry::find(&module_type.name);
+    #[cfg(feature = "mods")]
+    let is_mod = match &loaded {
+        Some(m) => {
+            super::mod_panel::draw_preview(painter, m.as_ref().into(), rect, scale, tint);
+            true
+        }
+        None => false,
+    };
+    #[cfg(not(feature = "mods"))]
+    let is_mod = false;
+    if !is_mod {
+        super::panel::draw_panel_sized(painter, rect, scale, tint, !board);
+    }
     let audio = |j: &&apricott_common::jack::JackDef| j.signal == apricott_common::jack::SignalKind::Audio;
     pair_marks(painter, rect, scale, module_type.jack_defs.iter().filter(audio).map(|j| (j.jack_id, j.kind, j.offset)), tint);
     draw_decor(painter, module_type.audio_kind, rect);
@@ -286,7 +316,7 @@ pub fn draw_preview(
         super::deck_panels::page_preview(painter, module_type, rect, scale, tint);
     } else if board {
         super::control_panels::board_preview(painter, module_type, rect, scale, tint);
-    } else {
+    } else if !is_mod {
         super::lcd::draw(painter, super::lcd::lcd_rect(rect), &lcd_name(&module_type.name, module_type.audio_kind), 0.0);
     }
     for j in &module_type.jack_defs {
@@ -487,18 +517,13 @@ fn draw_gain_knob(ui: &mut egui::Ui, painter: &egui::Painter, state: &mut AppSta
 
     let c = egui::pos2(rect.center().x, rect.min.y + 140.0 * scale);
     let r = 20.0 * scale;
-    let (a0, a1) = (-225.0_f32.to_radians(), 45.0_f32.to_radians()); // 7 to 5 o'clock
-    let angle = |v: f32| a0 + (a1 - a0) * (v / 2.0);
     // ticks every 20%, longer at 0 / 100 / 200
-    for i in 0..=10 {
-        let v = i as f32 * 0.2;
-        super::panel::draw_tick(painter, c, r, angle(v), i == 0 || i == 5 || i == 10, v <= gain + 0.001, scale, egui::Color32::WHITE);
-    }
+    super::panel::draw_knob(painter, c, r, gain / 2.0, false, scale, egui::Color32::WHITE);
     for (v, label) in [(0.0, "0"), (1.0, "100"), (2.0, "200")] {
-        let d = egui::vec2(angle(v).cos(), angle(v).sin());
+        let a = super::panel::KNOB_A0 + (super::panel::KNOB_A1 - super::panel::KNOB_A0) * (v / 2.0);
+        let d = egui::vec2(a.cos(), a.sin());
         painter.text(c + d * (r + 15.0 * scale), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(5.0 * scale), egui::Color32::from_gray(170));
     }
-    super::panel::draw_knob_body(painter, c, r, angle(gain), egui::Color32::WHITE);
 
     let resp = ui.interact(
         egui::Rect::from_center_size(c, egui::vec2(r * 2.4, r * 2.4)),

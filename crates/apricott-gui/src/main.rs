@@ -4,6 +4,8 @@ mod audio;
 mod cable;
 mod decor;
 mod ipc_client;
+#[cfg(feature = "mods")]
+mod mods;
 mod rack;
 mod registry;
 mod sprite;

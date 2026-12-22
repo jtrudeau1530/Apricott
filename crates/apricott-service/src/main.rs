@@ -6,6 +6,8 @@ mod streamdeck;
 mod hotkeys;
 mod ipc;
 mod loopback;
+#[cfg(feature = "mods")]
+mod mods;
 #[allow(dead_code)]
 mod pulse;
 mod pw_routing;
@@ -13,8 +15,9 @@ mod registry;
 mod routing;
 mod service_state;
 mod tray;
+mod updater;
 
-use apricott_common::ipc::ServerMessage;
+use apricott_common::ipc::{ClockStatus, ServerMessage};
 use apricott_sm::session::Event;
 use service_state::ServiceState;
 
@@ -35,12 +38,15 @@ Stream Deck. Normally started by systemd: systemctl --user start apricott
 Options:
   -h, --help       Print this help and exit
   -V, --version    Print the version and exit
+      --ping [SECS]  Wait up to SECS (default 10) for a running service to
+                     answer; exit 0 if it does
 
 Environment:
   APRICOTT_DATA_DIR      Where the assets are (default: next to the binary,
                          /usr/share/apricott/assets, or ./assets)
   APRICOTT_PROFILES_DIR  Where racks are saved
                          (default: ~/.local/share/apricott/profiles)
+  APRICOTT_UPDATE_URL    For testing: check this latest.json for updates
   RUST_LOG               Log filter (default: info)";
 
 // ---- command line ----
@@ -60,6 +66,10 @@ fn parse_args() -> bool {
                 std::process::exit(0);
             }
             "--legacy-alsa" => legacy = true,
+            "--ping" => {
+                let secs = std::env::args().nth(2).and_then(|s| s.parse().ok()).unwrap_or(10);
+                std::process::exit(if ipc::ping(std::time::Duration::from_secs(secs)) { 0 } else { 1 });
+            }
             other => {
                 eprintln!("apricott-service: unknown option '{other}'\n\n{USAGE}");
                 std::process::exit(2);
@@ -137,6 +147,8 @@ fn main() {
     };
     log::info!("assets: {}", modules_dir.parent().unwrap_or(&modules_dir).display());
     log::info!("profiles: {}", apricott_common::profile::profiles_dir().display());
+    #[cfg(feature = "mods")]
+    mods::load();
     registry::load_modules(&modules_dir.to_string_lossy());
 
     let mut state = ServiceState::new();
@@ -218,18 +230,24 @@ fn main() {
     log::info!("Apricott service running");
 
     tray::spawn();
+    let (updater, update_status) = updater::Updater::spawn();
+    state.update = update_status;
     let mut hotkeys = hotkeys::Hotkeys::spawn();
     let mut controls = control::ControlEngine::default();
     let mut decks = streamdeck::Decks::spawn();
+    #[cfg(feature = "mods")]
+    let mut mod_host = mods::Mods::new(std::env::var("APRICOTT_EXPECT_CORE").ok().filter(|s| !s.is_empty()));
     let mut last_meters: Vec<String> = Vec::new();
-    let mut fallback_lines: Vec<String> = Vec::new();
-    let mut rack_notices: Vec<String> = Vec::new();
+    let mut notices = Notices::default();
 
     // ---- main loop ----
     loop {
         if STOP.load(std::sync::atomic::Ordering::SeqCst) {
             log::info!("Apricott service stopping");
             drop(ipc_server);
+            // recorders save their files before the host goes
+            #[cfg(feature = "mods")]
+            drop(mod_host);
             // exit at once: PipeWire keeps the links up
             std::process::exit(0);
         }
@@ -242,11 +260,16 @@ fn main() {
             // Rack changed -> new patch for the session manager.
             if state.routing_dirty {
                 state.routing_dirty = false;
-                let (mut patch, notices) = routing::build_patch(&state.modules, &state.cables, &state.switches_on);
+                let (mut patch, rack) = routing::build_patch(&state.modules, &state.cables, &state.switches_on);
                 controls.apply_volumes(&state, &mut patch);
+                patch.clock = apricott_sm::clock::ClockPin::parse(&state.clock.pin);
                 pw.set_patch(patch);
-                rack_notices = notices;
-                update_notices(&mut state, &rack_notices, &fallback_lines);
+                notices.rack = rack;
+                notices.rack.extend(state.kept_notice());
+                notices.rack.extend(state.lost_cables.iter().cloned());
+                #[cfg(feature = "mods")]
+                notices.rack.extend(mods::notices());
+                notices.refresh(&mut state);
             }
             for ev in pw.poll() {
                 match ev {
@@ -287,12 +310,21 @@ fn main() {
                             })
                             .collect();
                     }
+                    Event::Clock(c) => {
+                        notices.clock = c.notice.into_iter().collect();
+                        // a report for a setting changed since is stale
+                        if c.pin == state.clock.pin {
+                            state.clock = ClockStatus { pin: c.pin, pinned: c.pinned, loaded: c.loaded, driving: c.driving };
+                            state.pending_events.push(state.clock_state_msg());
+                        }
+                        notices.refresh(&mut state);
+                    }
                     Event::Fallback(list) => {
-                        fallback_lines = list
+                        notices.fallback = list
                             .into_iter()
                             .map(|(app, dev)| format!("{app}: its device is missing, playing on {dev} for now"))
                             .collect();
-                        update_notices(&mut state, &rack_notices, &fallback_lines);
+                        notices.refresh(&mut state);
                     }
                 }
             }
@@ -338,6 +370,12 @@ fn main() {
             if controls.tick(&mut state) {
                 state.routing_dirty = true;
             }
+            // mod modules: run the mod host, pass control and status both ways
+            #[cfg(feature = "mods")]
+            if mod_host.tick(&mut state) {
+                notices.mods = mod_host.lines().to_vec();
+                notices.refresh(&mut state);
+            }
             if controls.on != state.detectors_on {
                 state.detectors_on = controls.on.clone();
                 state.pending_events.push(state.switch_states_msg());
@@ -366,6 +404,14 @@ fn main() {
             }
         }
 
+        for r in state.update_requests.drain(..) {
+            updater.request(r);
+        }
+        for status in updater.poll() {
+            state.update = status.clone();
+            state.pending_events.push(ServerMessage::Update { status });
+        }
+
         ipc_server.broadcast_pending(&mut state);
 
         state.check_autosave();
@@ -375,13 +421,25 @@ fn main() {
     }
 }
 
-fn update_notices(state: &mut ServiceState, rack: &[String], fallback: &[String]) {
-    let lines: Vec<String> = rack.iter().chain(fallback).cloned().collect();
-    if lines != state.notices {
-        for l in &lines {
-            log::warn!("notice: {l}");
+// Notice lines by where they come from; the GUI gets them in this order.
+#[derive(Default)]
+struct Notices {
+    rack: Vec<String>,
+    mods: Vec<String>,
+    fallback: Vec<String>,
+    clock: Vec<String>,
+}
+
+impl Notices {
+    // send them if they changed
+    fn refresh(&self, state: &mut ServiceState) {
+        let lines: Vec<String> = [&self.rack, &self.mods, &self.fallback, &self.clock].into_iter().flatten().cloned().collect();
+        if lines != state.notices {
+            for l in &lines {
+                log::warn!("notice: {l}");
+            }
+            state.notices = lines.clone();
+            state.pending_events.push(ServerMessage::RoutingNotices { lines });
         }
-        state.notices = lines.clone();
-        state.pending_events.push(ServerMessage::RoutingNotices { lines });
     }
 }

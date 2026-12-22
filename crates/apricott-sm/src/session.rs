@@ -1,6 +1,7 @@
 //! Session manager: mirrors PipeWire's audio graph and keeps its links matching the patch.
 // runs on its own thread since PipeWire's main loop is single-threaded
 
+use crate::clock::ClockPin;
 use crate::graph::{Graph, Link, Node, Port, Props};
 use crate::patch::{self, Patch, Plan};
 use crate::portconfig;
@@ -73,6 +74,21 @@ pub struct AppInfo {
     pub capture: bool,
 }
 
+/// What the session knows about the audio clock.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ClockReport {
+    /// The setting this report is for ("off", "auto", an output).
+    pub pin: String,
+    /// Shown when a webcam drives a card output of another card.
+    pub notice: Option<String>,
+    /// The output the setting pins now, by node.name.
+    pub pinned: Option<String>,
+    /// WirePlumber has read a pin (off: one left from earlier rules).
+    pub loaded: bool,
+    /// The pinned output drives Apricott's devices.
+    pub driving: bool,
+}
+
 /// Reports from a running session.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -87,6 +103,8 @@ pub enum Event {
     Levels(BTreeMap<String, f32>),
     /// Capture devices' ports (by node.name), when changed. Only cards with ports.
     InputPorts(BTreeMap<String, NodePorts>),
+    /// The audio clock: a notice when it's risky, and the pinned output.
+    Clock(ClockReport),
 }
 
 // a passive capture stream linked straight to the metered node
@@ -137,6 +155,11 @@ struct State {
     virt_volume: BTreeMap<String, f32>,
     // last reported fallback routes, so each change is logged once
     last_fallback: Vec<(u32, u32)>,
+    // driver of Apricott Output and the clock report last sent
+    last_driver: Option<u32>,
+    last_clock: Option<ClockReport>,
+    // rules file as last written or removed
+    clock_rules: RulesFile,
     // streams we've given ports to (PortConfig sent)
     configured: BTreeSet<u32>,
     // nodes to meter (wanted) and the meters running
@@ -210,6 +233,9 @@ pub fn run(
         virt_requested: BTreeMap::new(),
         virt_volume: BTreeMap::new(),
         last_fallback: Vec::new(),
+        last_driver: None,
+        last_clock: None,
+        clock_rules: RulesFile::Unknown,
         configured: BTreeSet::new(),
         meters_wanted: BTreeSet::new(),
         meters: BTreeMap::new(),
@@ -241,7 +267,7 @@ pub fn run(
                 match global.type_ {
                     ObjectType::Node => {
                         let class = get("media.class").unwrap_or_default();
-                        if !class.contains("Audio") {
+                        if !class.contains("Audio") && class != crate::graph::DSP_CLASS {
                             return;
                         }
                         let node = Node { id: global.id, class, props };
@@ -611,6 +637,7 @@ pub fn run(
                     ensure_meters(&mut s, &core_tick);
                     enforce_metadata(&mut s, patch);
                     enforce_ports(&mut s, patch);
+                    check_clock(&mut s, patch, ev_tick.as_ref());
                     // one log line per node pair, not per port
                     let mut linked: BTreeSet<(u32, u32)> = BTreeSet::new();
                     for (o, i) in &plan.create {
@@ -729,22 +756,10 @@ fn ensure_virtual_devices(s: &mut State, core: &pw::core::CoreRc, reg: &pw::regi
                 continue; // just asked; wait for it to appear
             }
         }
-        let props = pw::properties::properties! {
-            "factory.name" => "support.null-audio-sink",
-            // one scheduling group for all our devices: Apricott Output is always linked to the real
-            // output, so every path stays on that clock and replugging never forces a re-sync
-            "node.group" => APRICOTT_GROUP,
-            "node.name" => name.as_str(),
-            "node.description" => desc.as_str(),
-            "node.nick" => desc.as_str(),
-            "media.class" => *class,
-            "audio.position" => "FL,FR",
-            // the volume of the device applies to what it passes on
-            "monitor.channel-volumes" => "true",
-            "priority.session" => if name.starts_with("apricott_vdev_") || name.starts_with("apricott_amp_") { "100" } else { "2000" },
-            "object.linger" => "true",
-            "apricott.virtual" => "true"
-        };
+        let mut props = pw::properties::PropertiesBox::new();
+        for (k, v) in virtual_props(name, class, desc) {
+            props.insert(k, v);
+        }
         match core.create_object::<pw::node::Node>("adapter", &props) {
             Ok(node) => {
                 log::info!("created virtual device '{desc}' ({name}, {class})");
@@ -1186,8 +1201,110 @@ fn check_ports(s: &mut State) {
     }
 }
 
+// log the clock of our devices, report it, keep the rules file in step with the setting
+fn check_clock(s: &mut State, patch: &Patch, ev: Option<&std::sync::mpsc::Sender<Event>>) {
+    use crate::clock;
+    let c = clock::check(&s.graph, patch.clock != ClockPin::Off);
+    if c.driver != s.last_driver {
+        s.last_driver = c.driver;
+        if let Some(d) = c.driver {
+            let across = if c.cross_card { " (an input; another card's output follows it)" } else { "" };
+            log::info!("audio clock: {}{across}", s.graph.label(d));
+        }
+    }
+    let pinned = clock::wanted(&s.graph, patch, &patch.clock);
+    let pinned_id = pinned.as_deref().and_then(|p| s.graph.nodes.values().find(|n| n.name() == p)).map(|n| n.id);
+    let report = ClockReport {
+        pin: patch.clock.as_str().to_string(),
+        notice: c.notice,
+        loaded: match (&patch.clock, pinned.as_deref()) {
+            (ClockPin::Off, _) => clock::any_pinned(&s.graph),
+            (_, Some(p)) => clock::loaded(&s.graph, p),
+            (_, None) => false,
+        },
+        driving: pinned_id.is_some() && pinned_id == c.driver,
+        pinned: pinned.clone(),
+    };
+    if s.last_clock.as_ref() != Some(&report) {
+        if let Some(n) = &report.notice {
+            log::warn!("{n}");
+        }
+        if let ClockPin::Device(name) = &patch.clock {
+            if let Some(why) = clock::pin_problem(&s.graph, name) {
+                log::warn!("audio clock: can't pin {name}: {why}");
+            }
+        }
+        if let Some(ev) = ev {
+            let _ = ev.send(Event::Clock(report.clone()));
+        }
+        s.last_clock = Some(report);
+    }
+    let Some(path) = clock::rules_path() else { return };
+    let want = match (&patch.clock, pinned) {
+        (ClockPin::Off, _) => None,
+        (_, Some(p)) => Some(clock::rules(&p)),
+        // no output to pin right now (unplugged, silenced): keep the file as it is
+        (_, None) => return,
+    };
+    let same = match (&s.clock_rules, &want) {
+        (RulesFile::Written(old), Some(new)) => old == new,
+        (RulesFile::Absent, None) => true,
+        _ => false,
+    };
+    if same {
+        return;
+    }
+    let done = match &want {
+        Some(text) => clock::write_rules(&path, text).map(|changed| {
+            if changed {
+                log::info!("audio clock rules written to {}; WirePlumber reads them when it starts", path.display());
+            }
+        }),
+        None => clock::remove_rules(&path).map(|had| {
+            if had {
+                log::info!("audio clock rules removed ({}); WirePlumber drops them when it starts", path.display());
+            }
+        }),
+    };
+    match done {
+        Ok(()) => s.clock_rules = want.map_or(RulesFile::Absent, RulesFile::Written),
+        Err(e) => log::error!("audio clock rules {}: {e}", path.display()),
+    }
+}
+
+// the clock rules file as this session left it
+enum RulesFile {
+    Unknown,
+    Absent,
+    Written(String),
+}
+
 // node.group of all our virtual devices
 const APRICOTT_GROUP: &str = "apricott";
+
+// properties of one of our virtual devices (null sinks)
+fn virtual_props(name: &str, class: &str, desc: &str) -> Vec<(&'static str, String)> {
+    let session = if name.starts_with("apricott_vdev_") || name.starts_with("apricott_amp_") { "100" } else { "2000" };
+    vec![
+        ("factory.name", "support.null-audio-sink".into()),
+        // one scheduling group for all our devices: Apricott Output is always linked to the real
+        // output, so every path stays on that clock and replugging never forces a re-sync
+        ("node.group", APRICOTT_GROUP.into()),
+        // ports ready at creation: the group starts a new device before anything links it,
+        // and without a format it fails to start (-22)
+        ("adapter.auto-port-config", "{ mode = dsp monitor = true position = preserve }".into()),
+        ("node.name", name.into()),
+        ("node.description", desc.into()),
+        ("node.nick", desc.into()),
+        ("media.class", class.into()),
+        ("audio.position", "FL,FR".into()),
+        // the volume of the device applies to what it passes on
+        ("monitor.channel-volumes", "true".into()),
+        ("priority.session", session.into()),
+        ("object.linger", "true".into()),
+        ("apricott.virtual", "true".into()),
+    ]
+}
 
 // node.name of the meter stream on node `target`
 fn meter_name(target: &str) -> String {
@@ -1296,6 +1413,22 @@ fn ensure_meters(s: &mut State, core: &pw::core::CoreRc) {
         };
         if let Ok(link) = core.create_object::<pw::link::Link>("link-factory", &props) {
             s.pending.insert((o, i), (link, Instant::now()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtual_devices_have_ports_at_creation() {
+        for (name, class) in [("apricott_amp_7_c0", "Audio/Sink"), ("apricott_vdev_7", "Audio/Source/Virtual"), (crate::graph::VIRTUAL_OUTPUT, "Audio/Sink")] {
+            let p: BTreeMap<_, _> = virtual_props(name, class, "x").into_iter().collect();
+            // dsp ports with a format, monitor for meters and sink-to-device cables
+            assert_eq!(p["adapter.auto-port-config"], "{ mode = dsp monitor = true position = preserve }");
+            assert_eq!(p["node.group"], APRICOTT_GROUP);
+            assert_eq!(p["media.class"], class);
         }
     }
 }

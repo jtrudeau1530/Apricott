@@ -1,0 +1,162 @@
+modkit = 1
+
+[mod]
+id = "apricott.recorder"
+title = "Recorder"
+version = "1.0.0"
+author = "Apricott"
+description = "Records what comes in to a WAV file."
+category = "Players / Recorders"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "{rec.state} {rec.elapsed}"
+
+[[params]]
+id = "format"
+label = "Format"
+choices = ["WAV 16", "WAV 24", "WAV 32F"]
+default = 1
+
+# empty: ~/Music/Apricott Recordings (or the XDG music folder)
+[[params]]
+id = "folder"
+label = "Folder"
+setting = true
+kind = "folder"
+
+[[params]]
+id = "prefix"
+label = "Name"
+setting = true
+kind = "text"
+default = "Recording"
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 40
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 104
+y = 216
+
+[[jacks]]
+id = 9
+label = "REC"
+dir = "in"
+signal = "control"
+x = 24
+y = 176
+on = { action = "rec.toggle" }
+
+[[jacks]]
+id = 10
+label = "STOP"
+dir = "in"
+signal = "control"
+x = 64
+y = 176
+on = { action = "rec.stop" }
+
+[[jacks]]
+id = 11
+label = "REC ON"
+dir = "out"
+signal = "control"
+x = 120
+y = 176
+from = "rec.recording"
+
+[[controls]]
+id = "rec-btn"
+kind = "button"
+action = "rec.toggle"
+red = true
+label = "REC"
+x = 16
+y = 36
+w = 52
+h = 16
+
+[[controls]]
+id = "stop-btn"
+kind = "button"
+action = "rec.stop"
+label = "STOP"
+x = 76
+y = 36
+w = 52
+h = 16
+
+[[controls]]
+id = "folder"
+kind = "file"
+param = "folder"
+label = "FOLDER"
+x = 16
+y = 60
+w = 112
+h = 16
+
+[[controls]]
+id = "format"
+kind = "selector"
+param = "format"
+x = 16
+y = 88
+w = 112
+h = 16
+
+[[controls]]
+id = "meter-l"
+kind = "meter"
+source = "meter_l.level"
+segments = 12
+x = 44
+y = 112
+w = 12
+h = 44
+
+[[controls]]
+id = "meter-r"
+kind = "meter"
+source = "meter_r.level"
+segments = 12
+x = 88
+y = 112
+w = 12
+h = 44
+
+[dsp]
+[[dsp.blocks]]
+id = "rec"
+type = "recorder"
+set = { channels = 2, folder = "folder", prefix = "prefix" }
+bind = { format = "format" }
+
+[[dsp.blocks]]
+id = "meter_l"
+type = "meter"
+
+[[dsp.blocks]]
+id = "meter_r"
+type = "meter"
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["rec.in1", "meter_l.in"]
+
+[[dsp.wires]]
+from = "jack.2"
+to = ["rec.in2", "meter_r.in"]

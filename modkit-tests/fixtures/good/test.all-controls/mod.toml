@@ -1,0 +1,172 @@
+modkit = 1
+
+[mod]
+id = "test.all-controls"
+title = "Control Test"
+version = "1.0.0"
+author = "Test"
+description = "One of every control kind on a panel of its own size."
+category = "Generators"
+
+[panel]
+width = 208
+height = 320
+lcd = true
+lcd_text = "{title} {mode}"
+
+[[params]]
+id = "gain"
+label = "Gain"
+min = -60.0
+max = 6.0
+default = 0.0
+curve = "db"
+min_off = true
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "pan"
+label = "Pan"
+min = -1.0
+max = 1.0
+default = 0.0
+digits = 2
+
+[[params]]
+id = "mode"
+label = "Mode"
+choices = ["SOFT", "HARD", "OFF"]
+default = 0
+
+[[params]]
+id = "mute"
+label = "Mute"
+toggle = true
+default = 0
+
+[[jacks]]
+id = 1
+label = "IN"
+dir = "in"
+signal = "audio"
+x = 40
+y = 288
+
+[[jacks]]
+id = 2
+label = "OUT"
+dir = "out"
+signal = "audio"
+x = 168
+y = 288
+
+[[jacks]]
+id = 9
+label = "GAIN"
+dir = "in"
+signal = "control"
+x = 104
+y = 288
+on = { param = "gain" }
+
+[[controls]]
+id = "gain-fader"
+kind = "fader"
+param = "gain"
+label = "GAIN"
+x = 24
+y = 40
+w = 32
+h = 120
+
+[[controls]]
+id = "pan-knob"
+kind = "knob"
+param = "pan"
+label = "PAN"
+x = 104
+y = 72
+size = 36
+
+[[controls]]
+id = "mode"
+kind = "selector"
+param = "mode"
+x = 72
+y = 120
+w = 64
+h = 16
+
+[[controls]]
+id = "mute-btn"
+kind = "button"
+param = "mute"
+red = true
+label = "MUTE"
+x = 144
+y = 40
+w = 48
+h = 16
+
+[[controls]]
+id = "mute-led"
+kind = "led"
+source = "param:mute"
+x = 168
+y = 72
+
+[[controls]]
+id = "level"
+kind = "meter"
+source = "meter.level"
+segments = 10
+x = 162
+y = 96
+w = 12
+h = 64
+
+[[controls]]
+id = "pan-fader"
+kind = "fader"
+param = "pan"
+label = "PAN"
+x = 40
+y = 184
+w = 128
+h = 24
+
+[[controls]]
+id = "gain-lcd"
+kind = "lcd"
+text = "{gain}"
+x = 56
+y = 228
+w = 96
+h = 14
+
+[[controls]]
+id = "caption"
+kind = "label"
+text = "ALL CONTROLS"
+size = 8
+x = 104
+y = 256
+
+[dsp]
+[[dsp.blocks]]
+id = "amp"
+type = "gain"
+bind = { gain_db = "gain", mute = "mute" }
+
+[[dsp.blocks]]
+id = "meter"
+type = "meter"
+
+[[dsp.wires]]
+from = "jack.1"
+to = "amp.in"
+
+[[dsp.wires]]
+from = "amp.out"
+to = ["jack.2", "meter.in"]

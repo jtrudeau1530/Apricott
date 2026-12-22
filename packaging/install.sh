@@ -44,6 +44,8 @@ main() {
   src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   [[ -x "$src/bin/apricott-service" && -x "$src/bin/apricott-gui" && -d "$src/assets/modules" ]] \
     || die "this script must stay inside the Apricott package folder (bin/ and assets/ not found next to it)."
+  [[ -x "$src/bin/apricott-modhost" ]] \
+    || die "this package has no bin/apricott-modhost (the mod host); it was built without it."
 
   local data="${XDG_DATA_HOME:-$HOME/.local/share}"
   local conf="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -231,7 +233,7 @@ write_desktop() {
 
 check_binaries() {
   local src="$1" b out
-  for b in apricott-service apricott-gui; do
+  for b in apricott-service apricott-gui apricott-modhost; do
     if command -v ldd >/dev/null; then
       out="$(ldd "$src/bin/$b" 2>&1 || true)"
       if grep -q 'not found' <<<"$out"; then

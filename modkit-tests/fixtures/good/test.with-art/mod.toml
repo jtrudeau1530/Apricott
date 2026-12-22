@@ -1,0 +1,70 @@
+modkit = 1
+
+[mod]
+id = "test.with-art"
+title = "Own Art"
+version = "1.0.0"
+author = "Test"
+category = "Processing"
+
+[panel]
+width = 288
+height = 256
+art = "panel"
+nine_slice = [16, 10, 16, 10]
+
+[[params]]
+id = "gain"
+label = "Gain"
+min = -60.0
+max = 12.0
+default = 0.0
+curve = "db"
+unit = "dB"
+
+[[jacks]]
+id = 1
+label = "IN"
+dir = "in"
+x = 40
+y = 216
+
+[[jacks]]
+id = 2
+label = "OUT"
+dir = "out"
+x = 248
+y = 216
+
+[[jacks]]
+id = 9
+label = "GAIN"
+dir = "in"
+signal = "control"
+x = 144
+y = 216
+on = { param = "gain" }
+
+[[controls]]
+id = "gain-knob"
+kind = "knob"
+param = "gain"
+label = "GAIN"
+x = 144
+y = 120
+size = 40
+art = { body = "knob-body" }
+
+[dsp]
+[[dsp.blocks]]
+id = "amp"
+type = "gain"
+bind = { gain_db = "gain" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "amp.in"
+
+[[dsp.wires]]
+from = "amp.out"
+to = "jack.2"

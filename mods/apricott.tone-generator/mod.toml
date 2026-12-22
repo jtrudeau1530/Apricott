@@ -1,0 +1,138 @@
+modkit = 1
+
+[mod]
+id = "apricott.tone-generator"
+title = "Tone Generator"
+version = "1.0.0"
+author = "Apricott"
+description = "A test tone: sine, square, saw, triangle or noise."
+category = "Generators"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "{wave} {freq}"
+
+[[params]]
+id = "wave"
+label = "Wave"
+choices = ["SINE", "SQUARE", "SAW", "TRI", "WHITE", "PINK"]
+default = 0
+
+[[params]]
+id = "freq"
+label = "Frequency"
+min = 20.0
+max = 20000.0
+default = 440.0
+curve = "log"
+unit = "Hz"
+digits = 0
+
+[[params]]
+id = "level"
+label = "Level"
+min = -60.0
+max = 0.0
+default = -18.0
+curve = "db"
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "on"
+label = "Output"
+toggle = true
+default = 0
+
+[[jacks]]
+id = 1
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 40
+y = 216
+
+[[jacks]]
+id = 2
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 104
+y = 216
+
+[[jacks]]
+id = 9
+label = "ON"
+dir = "in"
+signal = "control"
+x = 32
+y = 176
+on = { hold = "on" }
+
+[[jacks]]
+id = 10
+label = "FREQ"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "freq" }
+
+[[jacks]]
+id = 11
+label = "LEVEL"
+dir = "in"
+signal = "control"
+x = 112
+y = 176
+on = { param = "level" }
+
+[[controls]]
+id = "wave-btn"
+kind = "selector"
+param = "wave"
+x = 24
+y = 40
+w = 96
+h = 16
+
+[[controls]]
+id = "freq-knob"
+kind = "knob"
+param = "freq"
+label = "FREQ"
+x = 44
+y = 100
+size = 36
+
+[[controls]]
+id = "level-knob"
+kind = "knob"
+param = "level"
+label = "LEVEL"
+x = 100
+y = 100
+size = 36
+
+[[controls]]
+id = "on-btn"
+kind = "button"
+param = "on"
+label = "ON"
+x = 52
+y = 138
+w = 40
+h = 16
+
+[dsp]
+[[dsp.blocks]]
+id = "osc"
+type = "tone"
+bind = { wave = "wave", freq = "freq", level = "level", on = "on" }
+
+[[dsp.wires]]
+from = "osc.out"
+to = ["jack.1", "jack.2"]

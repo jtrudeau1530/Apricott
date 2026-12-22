@@ -1,0 +1,192 @@
+modkit = 1
+
+[mod]
+id = "apricott.ducker"
+title = "Ducker"
+version = "1.0.0"
+author = "Apricott"
+description = "Turns the music down while the key (a mic) is above the threshold."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 208
+height = 256
+lcd = true
+lcd_text = "DUCK {depth}"
+
+[[params]]
+id = "threshold"
+label = "Threshold"
+min = -60.0
+max = 0.0
+default = -36.0
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "depth"
+label = "Depth"
+min = -40.0
+max = 0.0
+default = -12.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "attack"
+label = "Attack"
+min = 1.0
+max = 500.0
+default = 20.0
+curve = "log"
+unit = "ms"
+digits = 0
+
+[[params]]
+id = "release"
+label = "Release"
+min = 20.0
+max = 3000.0
+default = 400.0
+curve = "log"
+unit = "ms"
+digits = 0
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "KEY"
+dir = "in"
+signal = "audio"
+x = 104
+y = 216
+
+[[jacks]]
+id = 5
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 152
+y = 216
+
+[[jacks]]
+id = 6
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 184
+y = 216
+
+[[jacks]]
+id = 9
+label = "DEPTH"
+dir = "in"
+signal = "control"
+x = 104
+y = 176
+on = { param = "depth" }
+
+[[controls]]
+id = "threshold-knob"
+kind = "knob"
+param = "threshold"
+label = "THRESH"
+x = 32
+y = 84
+size = 32
+
+[[controls]]
+id = "depth-knob"
+kind = "knob"
+param = "depth"
+label = "DEPTH"
+x = 80
+y = 84
+size = 32
+
+[[controls]]
+id = "attack-knob"
+kind = "knob"
+param = "attack"
+label = "ATTACK"
+x = 128
+y = 84
+size = 32
+
+[[controls]]
+id = "release-knob"
+kind = "knob"
+param = "release"
+label = "RELEASE"
+x = 176
+y = 84
+size = 32
+
+[[controls]]
+id = "key-led"
+kind = "led"
+source = "left.open"
+label = "KEY"
+x = 48
+y = 140
+
+[[controls]]
+id = "gr-meter"
+kind = "meter"
+source = "left.reduction"
+segments = 12
+label = "GR"
+x = 96
+y = 134
+w = 88
+h = 12
+
+[dsp]
+[[dsp.blocks]]
+id = "left"
+type = "dynamics"
+value = { mode = 4.0 }
+bind = { threshold = "threshold", range = "depth", attack_ms = "attack", release_ms = "release" }
+
+[[dsp.blocks]]
+id = "right"
+type = "dynamics"
+value = { mode = 4.0 }
+bind = { threshold = "threshold", range = "depth", attack_ms = "attack", release_ms = "release" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "left.in"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "right.in"
+
+[[dsp.wires]]
+from = "jack.3"
+to = ["left.side", "right.side"]
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.5"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.6"

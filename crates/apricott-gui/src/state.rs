@@ -92,6 +92,8 @@ pub struct AppState {
     /// When `profile_list` was last read from the folder (ui time, s).
     pub profile_list_read_at: f64,
     pub profile_warning: Option<Vec<String>>,
+    /// Space held by modules of mods the service doesn't have: (pos, size).
+    pub reserved: Vec<([i32; 2], [i32; 2])>,
     pub file_menu_open: bool,
     pub dirty: bool,
     pub autosave_enabled: bool,
@@ -151,11 +153,36 @@ pub struct AppState {
     pub app_list: Vec<(String, String)>,
     /// Capture devices' ports, for the Hardware Input picker.
     pub input_ports: Vec<apricott_common::ipc::DevicePorts>,
+    /// Audio clock setting ("off", "auto", an output) and the service's report on it.
+    pub clock: apricott_common::ipc::ClockStatus,
+    /// A new setting was sent and its report hasn't come back yet.
+    pub clock_pending: bool,
     /// Routing notices from the service (fallbacks, inactive modules...).
     pub routing_notices: Vec<String>,
     /// Visual-only canvas decor (areas, notes, cable clips).
     pub decor: crate::decor::DecorUi,
     sent_decor: String,
+    /// Live status of mod modules by uid (player time, live params as `ctl.<param>`).
+    #[cfg(feature = "mods")]
+    pub mod_status: HashMap<u64, std::collections::BTreeMap<String, apricott_common::ipc::ModValue>>,
+    /// The file or folder picker, while open.
+    #[cfg(feature = "mods")]
+    pub file_pick: Option<crate::ui::file_pick::Picker>,
+    /// The rack has modules of mods this window doesn't have.
+    #[cfg(feature = "mods")]
+    pub mod_notice: Option<String>,
+    /// The service's updater state.
+    pub update: apricott_common::update::UpdateStatus,
+    /// The update view is open.
+    pub update_open: bool,
+    /// The update notice the user put away (see ui::update::notice_key).
+    pub update_hidden: String,
+    /// Install was confirmed here; the service is about to restart.
+    pub update_started: bool,
+    /// When the service went away during that install.
+    pub update_lost_at: Option<std::time::Instant>,
+    /// This is the release package's GUI, which reopens itself after an update.
+    pub packaged_gui: bool,
 }
 
 pub struct JackInfo {
@@ -200,6 +227,7 @@ impl AppState {
             profile_list: Vec::new(),
             profile_list_read_at: f64::NEG_INFINITY,
             profile_warning: None,
+            reserved: Vec::new(),
             file_menu_open: false,
             dirty: false,
             autosave_enabled: false,
@@ -238,9 +266,23 @@ impl AppState {
             alsa_capture_devices: Vec::new(),
             app_list: Vec::new(),
             input_ports: Vec::new(),
+            clock: apricott_common::ipc::ClockStatus { pin: "off".into(), ..Default::default() },
+            clock_pending: false,
             routing_notices: Vec::new(),
             decor: Default::default(),
             sent_decor: String::new(),
+            #[cfg(feature = "mods")]
+            mod_status: HashMap::new(),
+            #[cfg(feature = "mods")]
+            file_pick: None,
+            #[cfg(feature = "mods")]
+            mod_notice: None,
+            update: Default::default(),
+            update_open: false,
+            update_hidden: String::new(),
+            update_started: false,
+            update_lost_at: None,
+            packaged_gui: false,
         }
     }
 
@@ -278,6 +320,11 @@ impl AppState {
         self.profile_name = profile_name;
         self.alsa_playback_devices = playback_devices;
         self.alsa_capture_devices = capture_devices;
+
+        #[cfg(feature = "mods")]
+        {
+            self.mod_notice = unknown_mods_notice(ipc_modules);
+        }
 
         let mut by_uid: HashMap<_, _> = self.modules.iter().map(|(id, m)| (m.uid, id)).collect();
         for ipc_mod in ipc_modules {
@@ -436,10 +483,14 @@ impl AppState {
         self.send_ipc_cmd(ClientMessage::NewRack { cols, rows });
     }
 
-    /// Add a module at the first free spot on the canvas.
-    pub fn add_module(&mut self, module_type: &ModuleType) -> ModuleId {
-        let taken: Vec<([i32; 2], [i32; 2])> = self.modules.values().map(|m| (m.pos, m.size)).collect();
-        self.add_module_at(module_type, apricott_common::module::free_pos_sized(&taken, module_type.size))
+    /// Every module's space on the canvas, missing mods' too.
+    pub fn taken(&self) -> impl Iterator<Item = ([i32; 2], [i32; 2])> + '_ {
+        self.taken_except(|_| false)
+    }
+
+    /// Like `taken`, without the modules being moved.
+    pub fn taken_except<'a>(&'a self, moving: impl Fn(ModuleId) -> bool + 'a) -> impl Iterator<Item = ([i32; 2], [i32; 2])> + 'a {
+        self.modules.iter().filter(move |(id, _)| !moving(*id)).map(|(_, m)| (m.pos, m.size)).chain(self.reserved.iter().copied())
     }
 
     /// Add a module at a canvas position (e.g. dropped from the catalog).
@@ -703,6 +754,121 @@ impl AppState {
     }
 }
 
+// ---- mod modules ----
+
+// "This rack uses mods that aren't installed: ... Reopen the window if you just installed them."
+#[cfg(feature = "mods")]
+fn unknown_mods_notice(modules: &[apricott_common::ipc::IpcModule]) -> Option<String> {
+    let mut ids: Vec<&str> = modules
+        .iter()
+        .filter_map(|m| apricott_mod::manifest::mod_id(&m.type_name).filter(|_| registry::find_module_type(&m.type_name).is_none()))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    (!ids.is_empty()).then(|| format!("This rack uses mods that aren't installed: {}. Reopen the window if you just installed them.", ids.join(", ")))
+}
+
+#[cfg(feature = "mods")]
+impl AppState {
+    /// Send a transport verb to a mod module.
+    pub fn mod_action(&mut self, uid: u64, action: &str) {
+        self.send_ipc_cmd(ClientMessage::ModAction { uid, action: action.to_string() });
+    }
+
+    /// Live status from the service: each entry is a module's whole status.
+    pub fn apply_mod_status(&mut self, entries: Vec<(u64, std::collections::BTreeMap<String, apricott_common::ipc::ModValue>)>) {
+        for (uid, st) in entries {
+            if st.is_empty() {
+                self.mod_status.remove(&uid);
+            } else {
+                self.mod_status.insert(uid, st);
+            }
+        }
+    }
+
+    /// Change a mod module's string setting (a picked file or folder).
+    pub fn set_mod_setting(&mut self, uid: u64, setting: &str, value: &str) {
+        let Some((id, m)) = self.modules.iter().find(|(_, m)| m.uid == uid) else { return };
+        let Some(loaded) = apricott_mod::registry::find(&m.type_name) else { return };
+        let mut inst = apricott_mod::state::InstanceState::parse(&m.device_name, &loaded.manifest);
+        if inst.set_setting(&loaded.manifest, setting, value) {
+            self.set_device(id, inst.to_json(&loaded.manifest));
+        }
+    }
+
+    // keep the new state locally and send it, so undo, autosave and profiles have it
+    fn set_device(&mut self, id: ModuleId, json: String) {
+        let Some(m) = self.modules.get_mut(id) else { return };
+        if m.device_name == json {
+            return;
+        }
+        m.device_name = json.clone();
+        let uid = m.uid;
+        self.send_ipc_cmd(ClientMessage::SetDeviceAt { uid, device_name: json, device_label: String::new() });
+    }
+}
+
+/// A mod module's panel working on the rack: edits go out with SetDeviceAt.
+#[cfg(feature = "mods")]
+pub struct AppModHost<'a> {
+    state: &'a mut AppState,
+    module_id: ModuleId,
+    uid: u64,
+    manifest: &'a apricott_mod::Manifest,
+    inst: apricott_mod::state::InstanceState,
+}
+
+#[cfg(feature = "mods")]
+impl<'a> AppModHost<'a> {
+    pub fn new(state: &'a mut AppState, module_id: ModuleId, manifest: &'a apricott_mod::Manifest) -> Option<Self> {
+        let m = state.modules.get(module_id)?;
+        let (uid, inst) = (m.uid, apricott_mod::state::InstanceState::parse(&m.device_name, manifest));
+        Some(Self { state, module_id, uid, manifest, inst })
+    }
+
+    fn live(&self, key: &str) -> Option<&apricott_common::ipc::ModValue> {
+        self.state.mod_status.get(&self.uid)?.get(key)
+    }
+}
+
+#[cfg(feature = "mods")]
+impl crate::ui::mod_panel::ModPanelHost for AppModHost<'_> {
+    fn param(&self, id: &str) -> f64 {
+        match self.live(&format!("ctl.{id}")) {
+            Some(apricott_common::ipc::ModValue::Num(v)) => *v as f64,
+            _ => self.inst.param(id).unwrap_or(0.0),
+        }
+    }
+
+    fn controlled(&self, id: &str) -> bool {
+        self.live(&format!("ctl.{id}")).is_some()
+    }
+
+    fn set_param(&mut self, id: &str, v: f64) {
+        if self.inst.set_param(self.manifest, id, v) {
+            self.state.set_device(self.module_id, self.inst.to_json(self.manifest));
+        }
+    }
+
+    fn setting(&self, id: &str) -> String {
+        self.inst.setting(id).unwrap_or_default().to_string()
+    }
+
+    fn status(&self, key: &str) -> Option<apricott_common::ipc::ModValue> {
+        self.live(key).cloned()
+    }
+
+    fn action(&mut self, action: &str) {
+        self.state.mod_action(self.uid, action);
+    }
+
+    fn pick(&mut self, control: &str, folder: bool) {
+        let Some(setting) = self.manifest.controls.iter().find(|c| c.id == control).and_then(|c| c.param.clone()) else { return };
+        let current = self.setting(&setting);
+        self.state.file_pick = Some(crate::ui::file_pick::Picker::new(self.uid, &setting, folder, &current));
+    }
+}
+
 // ---- helpers ----
 
 /// Side edge of a jack at base-pixel x on a module `width` wide: +1 right, -1 left, 0 neither.
@@ -790,6 +956,111 @@ mod tests {
         s.send_decor();
         assert!(!s.dirty);
         assert!(!s.decor.changed);
+    }
+
+    #[cfg(feature = "mods")]
+    fn tone_generator() -> apricott_mod::LoadedMod {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../mods/apricott.tone-generator");
+        apricott_mod::load_dir(std::path::Path::new(dir), &apricott_mod::Context::loader()).unwrap()
+    }
+
+    #[cfg(feature = "mods")]
+    fn mod_module(uid: u64, mt: &ModuleType) -> IpcModule {
+        IpcModule {
+            module_id: uid, uid, pos: [0, 0], type_name: mt.name.clone(), slot_index: 0,
+            jacks: mt.jack_defs.iter().map(|j| IpcJack {
+                jack_id: uid * 1000 + j.jack_id as u64, jack_id_num: j.jack_id,
+                kind: format!("{:?}", j.kind), label: j.label.clone(), offset: j.offset,
+                jack_style: j.jack_style, signal: j.signal,
+            }).collect(),
+            audio_kind: "mod".into(), device_name: "default".into(),
+            device_label: String::new(), device_port: String::new(), params: vec![],
+        }
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn full_state_creates_mod_modules() {
+        let tone = tone_generator();
+        let mt = tone.module_type.clone();
+        apricott_mod::registry::set_thread_mods(vec![tone]);
+        let mut s = state();
+        apply(&mut s, &[mod_module(7, &mt)], &[], "");
+        let (_, m) = s.modules.iter().next().unwrap();
+        assert_eq!(m.type_name, "mod:apricott.tone-generator");
+        assert_eq!(m.audio_kind, apricott_common::module::AudioKind::Mod);
+        assert_eq!(m.size, [144, 256]);
+        let mut jacks: Vec<(u8, String)> = m.jacks.iter().map(|j| (j.jack_id_num, j.label.clone())).collect();
+        jacks.sort();
+        let want: Vec<(u8, String)> = [(1, "L OUT"), (2, "R OUT"), (9, "ON"), (10, "FREQ"), (11, "LEVEL"), (200, "")].iter().map(|(n, l)| (*n, l.to_string())).collect();
+        assert_eq!(jacks, want);
+        assert!(s.mod_notice.is_none());
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn unknown_mods_raise_a_notice() {
+        let mt = tone_generator().module_type;
+        apricott_mod::registry::set_thread_mods(vec![]);
+        let mut s = state();
+        let mut other = mod_module(8, &mt);
+        other.type_name = "mod:jason.other".into();
+        apply(&mut s, &[mod_module(7, &mt), other, module(1, 300)], &[], "");
+        assert_eq!(s.modules.len(), 1);
+        assert_eq!(
+            s.mod_notice.as_deref(),
+            Some("This rack uses mods that aren't installed: apricott.tone-generator, jason.other. Reopen the window if you just installed them.")
+        );
+        apply(&mut s, &[module(1, 300)], &[], "");
+        assert!(s.mod_notice.is_none());
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn mod_panel_edits_go_out_as_device_json() {
+        use crate::ui::mod_panel::ModPanelHost;
+        let tone = tone_generator();
+        let mt = tone.module_type.clone();
+        apricott_mod::registry::set_thread_mods(vec![tone.clone()]);
+        let mut s = state();
+        apply(&mut s, &[mod_module(7, &mt)], &[], "");
+        let id = s.modules.keys().next().unwrap();
+        {
+            let mut host = AppModHost::new(&mut s, id, &tone.manifest).unwrap();
+            assert_eq!(host.param("freq"), 440.0);
+            host.set_param("freq", 1000.0);
+            host.set_param("on", 1.0);
+            // not a param of this mod
+            host.set_param("nope", 1.0);
+        }
+        let saved = apricott_mod::state::InstanceState::parse(&s.modules[id].device_name, &tone.manifest);
+        assert_eq!(saved.param("freq"), Some(1000.0));
+        assert_eq!(saved.param("on"), Some(1.0));
+        // a control cable's live value shows instead, and is never saved
+        s.mod_status.insert(7, [("ctl.freq".to_string(), apricott_common::ipc::ModValue::Num(250.0))].into());
+        let host = AppModHost::new(&mut s, id, &tone.manifest).unwrap();
+        assert_eq!(host.param("freq"), 250.0);
+        assert!(host.controlled("freq") && !host.controlled("level"));
+        drop(host);
+        assert!(s.modules[id].device_name.contains("1000"));
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn mod_status_replaces_each_modules_status() {
+        use apricott_common::ipc::ModValue;
+        let mut s = state();
+        s.apply_mod_status(vec![
+            (7, [("player.state".to_string(), ModValue::Text("PLAYING".into())), ("ctl.level".to_string(), ModValue::Num(-6.0))].into()),
+            (8, [("rec.recording".to_string(), ModValue::Gate(true))].into()),
+        ]);
+        // a cable let go: the module's new status has no ctl.level
+        s.apply_mod_status(vec![(7, [("player.state".to_string(), ModValue::Text("PAUSED".into()))].into())]);
+        assert_eq!(s.mod_status[&7].len(), 1);
+        assert_eq!(s.mod_status[&7]["player.state"], ModValue::Text("PAUSED".into()));
+        // a removed module comes as an empty status
+        s.apply_mod_status(vec![(8, Default::default())]);
+        assert!(!s.mod_status.contains_key(&8));
     }
 
     #[test]

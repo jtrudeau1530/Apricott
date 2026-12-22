@@ -73,15 +73,20 @@ pub fn draw_edge_socket(p: &egui::Painter, c: Pos2, size: f32, side: i8, kind: J
 
 /// Push button. `down` = pressed or latched, `lit` = legend glows, red or amber.
 pub fn draw_button(p: &egui::Painter, r: Rect, s: f32, down: bool, lit: bool, red: bool, legend: &str, tint: Color32) {
+    let latched = if red { "button/latched-red" } else { "button/latched-amber" };
+    draw_button_with(p, ["button/up", "button/down", latched], r, s, down, lit, red, legend, tint);
+}
+
+/// [`draw_button`] with other art: up, down and latched.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_button_with(p: &egui::Painter, art: [&str; 3], r: Rect, s: f32, down: bool, lit: bool, red: bool, legend: &str, tint: Color32) {
     let glow = if red { RED } else { AMBER };
-    let name = if lit && red {
-        "button/latched-red"
-    } else if lit {
-        "button/latched-amber"
+    let name = if lit {
+        art[2]
     } else if down {
-        "button/down"
+        art[1]
     } else {
-        "button/up"
+        art[0]
     };
     art::draw9(p, name, r, s, [3.0; 4], tint);
     let cap = r.translate(Vec2::new(0.0, if down { 1.4 * s } else { 0.0 })).shrink(if down { 0.6 * s } else { 0.0 });
@@ -89,37 +94,75 @@ pub fn draw_button(p: &egui::Painter, r: Rect, s: f32, down: bool, lit: bool, re
     p.text(cap.center(), egui::Align2::CENTER_CENTER, legend, egui::FontId::proportional((cap.height() * 0.5).min(cap.width() * 0.32)), tinted(col, tint));
 }
 
+/// Art names of a knob's parts.
+pub struct KnobArt<'a> {
+    pub body: &'a str,
+    pub pointer: &'a str,
+    /// Major lit, major unlit, minor lit, minor unlit.
+    pub ticks: [&'a str; 4],
+}
+
+/// The built-in knob.
+pub const KNOB_ART: KnobArt<'static> = KnobArt {
+    body: "knob/body",
+    pointer: "knob/pointer",
+    ticks: ["knob/tick-major-lit", "knob/tick-major-unlit", "knob/tick-minor-lit", "knob/tick-minor-unlit"],
+};
+
 /// Knob with its pointer at `frac` (0..1 = 7 to 5 o'clock).
 /// `center_zero` lights ticks from 12 o'clock.
 pub fn draw_knob(p: &egui::Painter, c: Pos2, r: f32, frac: f32, center_zero: bool, s: f32, tint: Color32) {
-    let (a0, a1) = (-225.0_f32.to_radians(), 45.0_f32.to_radians());
-    let angle = |v: f32| a0 + (a1 - a0) * v;
+    draw_knob_with(p, &KNOB_ART, c, r, frac, center_zero, s, tint);
+}
+
+/// [`draw_knob`] with other art.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_knob_with(p: &egui::Painter, art: &KnobArt, c: Pos2, r: f32, frac: f32, center_zero: bool, s: f32, tint: Color32) {
+    let angle = |v: f32| KNOB_A0 + (KNOB_A1 - KNOB_A0) * v;
     for i in 0..=10 {
         let v = i as f32 / 10.0;
         let lit = if center_zero { (v - 0.5) * (frac - 0.5) >= 0.0 && (v - 0.5).abs() <= (frac - 0.5).abs() + 0.001 } else { v <= frac + 0.001 };
-        draw_tick(p, c, r, angle(v), i == 0 || i == 5 || i == 10, lit, s, tint);
+        let major = i == 0 || i == 5 || i == 10;
+        let name = art.ticks[match (major, lit) {
+            (true, true) => 0,
+            (true, false) => 1,
+            (false, true) => 2,
+            (false, false) => 3,
+        }];
+        tick_at(p, name, c, r, angle(v), s, tint);
     }
-    draw_knob_body(p, c, r, angle(frac), tint);
+    art::draw_centered(p, art.body, c, r / 20.0, tint);
+    art::draw_rotated(p, art.pointer, Vec2::new(20.0, 20.0), c, r / 20.0, angle(frac), false, tint);
 }
 
-/// One knob tick just outside radius `r` at `angle`.
-pub fn draw_tick(p: &egui::Painter, c: Pos2, r: f32, angle: f32, major: bool, lit: bool, s: f32, tint: Color32) {
-    let name = match (major, lit) {
-        (true, true) => "knob/tick-major-lit",
-        (true, false) => "knob/tick-major-unlit",
-        (false, true) => "knob/tick-minor-lit",
-        (false, false) => "knob/tick-minor-unlit",
-    };
+/// Knob travel, 7 to 5 o'clock.
+pub const KNOB_A0: f32 = -225.0 * std::f32::consts::PI / 180.0;
+pub const KNOB_A1: f32 = 45.0 * std::f32::consts::PI / 180.0;
+
+fn tick_at(p: &egui::Painter, name: &str, c: Pos2, r: f32, angle: f32, s: f32, tint: Color32) {
     // knob centre at (26, 26) in the art, radius 20, tick pointing right
     let at = c + Vec2::new(angle.cos(), angle.sin()) * r;
     art::draw_rotated(p, name, Vec2::new(46.0, 26.0), at, s, angle, false, tint);
 }
 
-/// Knob cap and pointer, `angle` in radians.
-pub fn draw_knob_body(p: &egui::Painter, c: Pos2, r: f32, angle: f32, tint: Color32) {
-    let k = r / 20.0;
-    art::draw_centered(p, "knob/body", c, k, tint);
-    art::draw_rotated(p, "knob/pointer", Vec2::new(20.0, 20.0), c, k, angle, false, tint);
+/// Fader slot along `track` (top or right end = 1, other end = 0) and its cap at `frac`.
+/// A horizontal track turns the cap on its side.
+pub fn draw_fader(p: &egui::Painter, track: [Pos2; 2], frac: f32, slot: &str, cap: &str, s: f32, tint: Color32) {
+    let [hi, lo] = track;
+    let horizontal = (hi.y - lo.y).abs() < (hi.x - lo.x).abs();
+    if horizontal {
+        let r = Rect::from_min_max(Pos2::new(lo.x.min(hi.x) - 4.0 * s, lo.y - 2.0 * s), Pos2::new(lo.x.max(hi.x) + 4.0 * s, lo.y + 2.0 * s));
+        art::draw9(p, slot, r, s, [2.0, 0.0, 2.0, 0.0], tint);
+    } else {
+        let r = Rect::from_min_max(Pos2::new(hi.x - 2.0 * s, hi.y.min(lo.y) - 4.0 * s), Pos2::new(hi.x + 2.0 * s, hi.y.max(lo.y) + 4.0 * s));
+        art::draw9(p, slot, r, s, [0.0, 2.0, 0.0, 2.0], tint);
+    }
+    let at = lo + (hi - lo) * frac.clamp(0.0, 1.0);
+    if horizontal {
+        art::draw_rotated(p, cap, Vec2::new(13.0, 6.0), at, s, std::f32::consts::FRAC_PI_2, false, tint);
+    } else {
+        art::draw(p, cap, Rect::from_center_size(at, Vec2::new(26.0, 12.0) * s), tint);
+    }
 }
 
 /// 3.5 mm socket. `size` is the jack's screen size.

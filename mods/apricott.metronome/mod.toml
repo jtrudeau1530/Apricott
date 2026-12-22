@@ -1,0 +1,201 @@
+modkit = 1
+
+[mod]
+id = "apricott.metronome"
+title = "Metronome"
+version = "1.0.0"
+author = "Apricott"
+description = "A click on every beat, a higher one on the first beat of each bar."
+category = "Generators"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "{bpm} {clock.count}/{beats}"
+
+[[params]]
+id = "bpm"
+label = "Tempo"
+min = 30.0
+max = 300.0
+default = 120.0
+step = 1.0
+unit = "BPM"
+digits = 0
+
+[[params]]
+id = "beats"
+label = "Beats"
+min = 1.0
+max = 16.0
+default = 4.0
+step = 1.0
+digits = 0
+
+[[params]]
+id = "level"
+label = "Level"
+min = -60.0
+max = 0.0
+default = -12.0
+curve = "db"
+unit = "dB"
+digits = 1
+min_off = true
+
+[[params]]
+id = "run"
+label = "Run"
+toggle = true
+default = 0
+
+[[jacks]]
+id = 1
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 40
+y = 216
+
+[[jacks]]
+id = 2
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 104
+y = 216
+
+[[jacks]]
+id = 9
+label = "RUN"
+dir = "in"
+signal = "control"
+x = 24
+y = 176
+on = { hold = "run" }
+
+[[jacks]]
+id = 10
+label = "RESET"
+dir = "in"
+signal = "control"
+x = 64
+y = 176
+on = { action = "clock.reset" }
+
+[[jacks]]
+id = 11
+label = "BEAT"
+dir = "out"
+signal = "control"
+x = 112
+y = 176
+from = "clock.beat"
+
+[[controls]]
+id = "bpm-knob"
+kind = "knob"
+param = "bpm"
+label = "TEMPO"
+x = 32
+y = 76
+size = 32
+
+[[controls]]
+id = "beats-knob"
+kind = "knob"
+param = "beats"
+label = "BEATS"
+x = 72
+y = 76
+size = 32
+
+[[controls]]
+id = "level-knob"
+kind = "knob"
+param = "level"
+label = "LEVEL"
+x = 112
+y = 76
+size = 32
+
+[[controls]]
+id = "run-btn"
+kind = "button"
+param = "run"
+label = "RUN"
+x = 40
+y = 124
+w = 48
+h = 16
+
+[[controls]]
+id = "beat-led"
+kind = "led"
+source = "clock.light"
+x = 108
+y = 132
+
+[dsp]
+[[dsp.blocks]]
+id = "clock"
+type = "clock"
+bind = { bpm = "bpm", beats = "beats", run = "run" }
+
+# 1500 Hz on the first beat of a bar, 1000 Hz on the others
+[[dsp.blocks]]
+id = "high"
+type = "tone"
+value = { freq = 1500.0, level = -6.0 }
+
+[[dsp.blocks]]
+id = "low"
+type = "tone"
+value = { freq = 1000.0, level = -6.0 }
+
+[[dsp.blocks]]
+id = "hit_high"
+type = "ad"
+value = { attack_ms = 0.5, decay_ms = 40.0 }
+
+[[dsp.blocks]]
+id = "hit_low"
+type = "ad"
+value = { attack_ms = 0.5, decay_ms = 40.0 }
+
+[[dsp.blocks]]
+id = "out"
+type = "mix"
+set = { inputs = 2 }
+value = { g2 = -4.0 }
+bind = { master = "level" }
+
+[[dsp.wires]]
+from = "clock.bar"
+to = "hit_high.trig"
+
+[[dsp.wires]]
+from = "clock.other"
+to = "hit_low.trig"
+
+[[dsp.wires]]
+from = "high.out"
+to = "hit_high.in"
+
+[[dsp.wires]]
+from = "low.out"
+to = "hit_low.in"
+
+[[dsp.wires]]
+from = "hit_high.out"
+to = "out.in1"
+
+[[dsp.wires]]
+from = "hit_low.out"
+to = "out.in2"
+
+[[dsp.wires]]
+from = "out.out"
+to = ["jack.1", "jack.2"]

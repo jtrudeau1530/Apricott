@@ -1,0 +1,165 @@
+modkit = 1
+
+[mod]
+id = "apricott.limiter"
+title = "Limiter"
+version = "1.0.0"
+author = "Apricott"
+description = "Holds peaks, between samples too, just under the ceiling. Both sides move together, with about 4 ms of delay. Drive pushes into it."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "GR {left.gr} DB"
+
+[[params]]
+id = "drive"
+label = "Drive"
+min = 0.0
+max = 24.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "ceiling"
+label = "Ceiling"
+min = -24.0
+max = 0.0
+default = -1.0
+step = 0.1
+unit = "dBTP"
+digits = 1
+
+[[params]]
+id = "release"
+label = "Release"
+min = 10.0
+max = 1000.0
+default = 50.0
+curve = "log"
+unit = "ms"
+digits = 0
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[controls]]
+id = "drive-knob"
+kind = "knob"
+param = "drive"
+label = "DRIVE"
+x = 32
+y = 76
+size = 32
+
+[[controls]]
+id = "ceiling-knob"
+kind = "knob"
+param = "ceiling"
+label = "CEILING"
+x = 80
+y = 76
+size = 32
+
+[[controls]]
+id = "release-knob"
+kind = "knob"
+param = "release"
+label = "RELEASE"
+x = 32
+y = 140
+size = 32
+
+[[controls]]
+id = "gr-meter"
+kind = "meter"
+source = "left.reduction"
+segments = 12
+label = "GR"
+x = 118
+y = 56
+w = 12
+h = 100
+
+[dsp]
+[[dsp.blocks]]
+id = "drive_l"
+type = "gain"
+bind = { gain_db = "drive" }
+
+[[dsp.blocks]]
+id = "drive_r"
+type = "gain"
+bind = { gain_db = "drive" }
+
+# true peak: the audio is held back about 4 ms so the gain is down before a peak between samples arrives;
+# both sides follow the louder one
+[[dsp.blocks]]
+id = "left"
+type = "dynamics"
+value = { mode = 1.0, attack_ms = 0.0, knee = 0.0, link = 1, true_peak = 1 }
+bind = { threshold = "ceiling", release_ms = "release" }
+
+[[dsp.blocks]]
+id = "right"
+type = "dynamics"
+value = { mode = 1.0, attack_ms = 0.0, knee = 0.0, link = 1, true_peak = 1 }
+bind = { threshold = "ceiling", release_ms = "release" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "drive_l.in"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "drive_r.in"
+
+[[dsp.wires]]
+from = "drive_l.out"
+to = ["left.in", "right.side"]
+
+[[dsp.wires]]
+from = "drive_r.out"
+to = ["right.in", "left.side"]
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.4"

@@ -1,0 +1,140 @@
+modkit = 1
+
+[mod]
+id = "apricott.sync-delay"
+title = "Sync Delay"
+version = "1.0.0"
+author = "Apricott"
+description = "Holds stereo audio back by up to 2 seconds, to line it up with video."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "{time} +{fine}"
+
+[[params]]
+id = "time"
+label = "Delay"
+min = 0.0
+max = 2000.0
+default = 0.0
+step = 1.0
+unit = "ms"
+digits = 0
+
+# added to the delay, for the last few ms
+[[params]]
+id = "fine"
+label = "Fine"
+min = 0.0
+max = 20.0
+default = 0.0
+step = 0.1
+unit = "ms"
+digits = 1
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[controls]]
+id = "time-knob"
+kind = "knob"
+param = "time"
+label = "DELAY"
+x = 48
+y = 100
+size = 48
+
+[[controls]]
+id = "fine-knob"
+kind = "knob"
+param = "fine"
+label = "FINE"
+x = 112
+y = 100
+size = 32
+
+[dsp]
+[[dsp.blocks]]
+id = "left"
+type = "delay"
+set = { max_ms = 2000 }
+value = { feedback = 0.0, mix = 1.0 }
+bind = { time_ms = "time" }
+
+[[dsp.blocks]]
+id = "right"
+type = "delay"
+set = { max_ms = 2000 }
+value = { feedback = 0.0, mix = 1.0 }
+bind = { time_ms = "time" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "left.in"
+
+[[dsp.blocks]]
+id = "fine_l"
+type = "delay"
+set = { max_ms = 20 }
+value = { feedback = 0.0, mix = 1.0 }
+bind = { time_ms = "fine" }
+
+[[dsp.blocks]]
+id = "fine_r"
+type = "delay"
+set = { max_ms = 20 }
+value = { feedback = 0.0, mix = 1.0 }
+bind = { time_ms = "fine" }
+
+[[dsp.wires]]
+from = "left.out"
+to = "fine_l.in"
+
+[[dsp.wires]]
+from = "fine_l.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "right.in"
+
+[[dsp.wires]]
+from = "right.out"
+to = "fine_r.in"
+
+[[dsp.wires]]
+from = "fine_r.out"
+to = "jack.4"

@@ -88,7 +88,27 @@ pub fn props(state: &ServiceState, uid: u64, jack: u8) -> Vec<Prop> {
     let level = |name: &str| state.levels.get(name).copied();
     let device = |name: &str| -> Option<DevInfo> { state.dev_info.get(name).cloned() };
     let rt = |u: u64| routed(state, u);
-    data::jack_props(m, jack, &PropCtx { offline: &offline, on: &is_on, device_desc: &desc, level: &level, device: &device, routed: &rt })
+    let props = data::jack_props(m, jack, &PropCtx { offline: &offline, on: &is_on, device_desc: &desc, level: &level, device: &device, routed: &rt });
+    #[cfg(feature = "mods")]
+    if m.audio_kind == AudioKind::Mod {
+        return mod_props(state, m, props);
+    }
+    props
+}
+
+// A mod's own props first, then the common ones named by its title.
+#[cfg(feature = "mods")]
+fn mod_props(state: &ServiceState, m: &ModuleInstance, common: Vec<Prop>) -> Vec<Prop> {
+    let mut v = crate::mods::props::props(state, m);
+    let title = apricott_mod::registry::find(&m.type_name).map(|lm| lm.manifest.info.title.clone()).unwrap_or_else(|| m.type_name.clone());
+    for mut p in common {
+        if p.id == "module" {
+            p.value = title.clone();
+        }
+        p.short = title.clone();
+        v.push(p);
+    }
+    v
 }
 
 /// DATA output jacks with a cable on them: (module uid, jack number).

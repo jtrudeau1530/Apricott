@@ -3,16 +3,17 @@ Apricott Modules License (MIT)
 
 This license covers, and only covers:
 
-- the Apricott module definition format (the layout and meaning of
-  module.toml files and module folders) and its documentation;
+- the Apricott module and mod definition formats (the layout and meaning of
+  module.toml and mod.toml files and of module and mod folders) and their
+  documentation;
 - example modules published for module makers (folders marked as examples);
 - the future module development kit and plugin/API interfaces, including
   their headers, bindings and documentation, once published.
 
 The Apricott application itself is free software under the GNU General Public
-License version 3 (see LICENSE). That includes the modules and artwork that
-ship with Apricott: they are under the GPL, not this license, unless a module
-folder is marked as an example.
+License version 3 (see LICENSE). That includes the modules, mods and artwork
+that ship with Apricott: they are under the GPL, not this license, unless a
+module folder is marked as an example.
 
 MIT License
 

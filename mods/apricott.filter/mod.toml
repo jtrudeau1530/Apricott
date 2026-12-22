@@ -1,0 +1,156 @@
+modkit = 1
+
+[mod]
+id = "apricott.filter"
+title = "Filter"
+version = "1.0.0"
+author = "Apricott"
+description = "One stereo filter: low pass, high pass, band, notch, peak, shelves or all pass."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "{freq}"
+
+[[params]]
+id = "mode"
+label = "Mode"
+choices = ["LO PASS", "HI PASS", "BAND", "NOTCH", "PEAK", "LO SHELF", "HI SHELF", "ALL PASS"]
+default = 1
+
+[[params]]
+id = "freq"
+label = "Frequency"
+min = 20.0
+max = 20000.0
+default = 80.0
+curve = "log"
+unit = "Hz"
+digits = 0
+
+[[params]]
+id = "q"
+label = "Q"
+min = 0.1
+max = 18.0
+default = 0.707
+curve = "log"
+digits = 2
+
+# peak and shelves only
+[[params]]
+id = "gain"
+label = "Gain"
+min = -24.0
+max = 24.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "FREQ"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "freq" }
+
+[[controls]]
+id = "mode-sel"
+kind = "selector"
+param = "mode"
+x = 24
+y = 40
+w = 96
+h = 16
+
+[[controls]]
+id = "freq-knob"
+kind = "knob"
+param = "freq"
+label = "FREQ"
+x = 32
+y = 108
+size = 32
+
+[[controls]]
+id = "q-knob"
+kind = "knob"
+param = "q"
+label = "Q"
+x = 72
+y = 108
+size = 32
+
+[[controls]]
+id = "gain-knob"
+kind = "knob"
+param = "gain"
+label = "GAIN"
+x = 112
+y = 108
+size = 32
+
+[dsp]
+[[dsp.blocks]]
+id = "left"
+type = "biquad"
+bind = { mode = "mode", freq = "freq", q = "q", gain_db = "gain" }
+
+[[dsp.blocks]]
+id = "right"
+type = "biquad"
+bind = { mode = "mode", freq = "freq", q = "q", gain_db = "gain" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "left.in"
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "right.in"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.4"

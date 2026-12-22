@@ -8,4 +8,5 @@ pub mod jack;
 pub mod module;
 pub mod paths;
 pub mod profile;
+pub mod update;
 pub mod wire;

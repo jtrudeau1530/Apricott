@@ -1,0 +1,111 @@
+modkit = 1
+
+[mod]
+id = "apricott.mono"
+title = "Mono"
+version = "1.0.0"
+author = "Apricott"
+description = "Folds stereo to mono (L + R at -6 dB each) on both sides. Turn it off to compare."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "MONO {mono}"
+
+[[params]]
+id = "mono"
+label = "Mono"
+toggle = true
+default = 1
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "MONO"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "mono" }
+
+[[controls]]
+id = "mono-btn"
+kind = "button"
+param = "mono"
+label = "MONO"
+x = 44
+y = 92
+w = 56
+h = 20
+
+[dsp]
+[[dsp.blocks]]
+id = "sum"
+type = "mix"
+set = { inputs = 2 }
+value = { g1 = -6.0206, g2 = -6.0206 }
+
+# a = stereo as it came in, b = the mono sum
+[[dsp.blocks]]
+id = "left"
+type = "switch"
+bind = { select = "mono" }
+
+[[dsp.blocks]]
+id = "right"
+type = "switch"
+bind = { select = "mono" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["sum.in1", "left.a"]
+
+[[dsp.wires]]
+from = "jack.2"
+to = ["sum.in2", "right.a"]
+
+[[dsp.wires]]
+from = "sum.out"
+to = ["left.b", "right.b"]
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.4"

@@ -1,0 +1,85 @@
+modkit = 1
+
+[mod]
+id = "apricott.panner"
+title = "Panner"
+version = "1.0.0"
+author = "Apricott"
+description = "Places a mono signal left or right, constant power."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "PAN {pan}"
+
+# -1 left, 0 centre, 1 right
+[[params]]
+id = "pan"
+label = "Pan"
+min = -1.0
+max = 1.0
+default = 0.0
+digits = 2
+
+[[jacks]]
+id = 1
+label = "IN"
+dir = "in"
+signal = "audio"
+x = 32
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "PAN"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "pan" }
+
+[[controls]]
+id = "pan-knob"
+kind = "knob"
+param = "pan"
+label = "PAN"
+x = 72
+y = 100
+size = 48
+
+[dsp]
+[[dsp.blocks]]
+id = "pan"
+type = "pan"
+bind = { pan = "pan" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "pan.in"
+
+[[dsp.wires]]
+from = "pan.l"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "pan.r"
+to = "jack.4"

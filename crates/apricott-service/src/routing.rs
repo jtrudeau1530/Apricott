@@ -7,6 +7,7 @@ use apricott_common::id::{CableId, JackId, ModuleId};
 use apricott_common::jack::{JackKind, SignalKind};
 use apricott_common::control;
 use apricott_common::module::{AudioKind, ModuleInstance};
+use apricott_sm::clock::ClockPin;
 use apricott_sm::graph::{VIRTUAL_INPUT, VIRTUAL_OUTPUT};
 use apricott_sm::patch::{AppRule, End, EndKind, Patch, VirtualDevice, Wire};
 use slotmap::SlotMap;
@@ -32,6 +33,39 @@ fn internal_routes(type_name: &str) -> Option<(Vec<(u8, u8)>, Option<&'static st
         }
     }
     Some((r, None))
+}
+
+// Passthrough routes of a mod module.
+#[cfg(feature = "mods")]
+fn mod_routes(m: &ModuleInstance) -> Option<(Vec<(u8, u8)>, Option<&'static str>)> {
+    crate::mods::routing::routes(m).map(|r| (r, None))
+}
+
+#[cfg(not(feature = "mods"))]
+fn mod_routes(_: &ModuleInstance) -> Option<(Vec<(u8, u8)>, Option<&'static str>)> {
+    None
+}
+
+// A mod's DSP input jack: its node and channel.
+#[cfg(feature = "mods")]
+fn mod_dsp_in(m: &ModuleInstance, num: u8) -> Option<(String, u8)> {
+    crate::mods::routing::dsp_input(m, num)
+}
+
+#[cfg(not(feature = "mods"))]
+fn mod_dsp_in(_: &ModuleInstance, _: u8) -> Option<(String, u8)> {
+    None
+}
+
+// A mod's DSP output jacks: (jack, node, channel).
+#[cfg(feature = "mods")]
+fn mod_dsp_outs(m: &ModuleInstance) -> Vec<(u8, String, u8)> {
+    crate::mods::routing::dsp_outputs(m)
+}
+
+#[cfg(not(feature = "mods"))]
+fn mod_dsp_outs(_: &ModuleInstance) -> Vec<(u8, String, u8)> {
+    Vec::new()
 }
 
 // Pairs of a Mixer / Splitter.
@@ -208,7 +242,12 @@ impl Walk<'_> {
                         self.notices.insert("App Sink: choose which app it feeds".into());
                     }
                 },
-                _ => match internal_routes(&t.type_name) {
+                AudioKind::Mod if mod_dsp_in(t, num).is_some() => {
+                    if let Some((node, ch)) = mod_dsp_in(t, num) {
+                        self.wire(from, EndKind::Device, node, ch);
+                    }
+                }
+                _ => match internal_routes(&t.type_name).or_else(|| mod_routes(t)) {
                     Some((routes, note)) => {
                         if let Some(n) = note {
                             self.notices.insert(n.into());
@@ -309,6 +348,16 @@ pub fn build_patch(
                 let mut visited = HashSet::from([j.id]);
                 walk.follow(j.id, &from, &mut visited);
             }
+        }
+    }
+
+    // Mods: their DSP node feeds the output jacks it carries.
+    for m in modules.values().filter(|m| m.audio_kind == AudioKind::Mod) {
+        for (num, node, ch) in mod_dsp_outs(m) {
+            let Some(j) = m.jacks.iter().find(|j| j.jack_id_num == num && j.kind == JackKind::Output) else { continue };
+            let from = End { kind: EndKind::Device, name: node, channel: ch };
+            let mut visited = HashSet::from([j.id]);
+            walk.follow(j.id, &from, &mut visited);
         }
     }
 
@@ -419,6 +468,7 @@ pub fn build_patch(
         app: rules.into_values().collect(),
         wire: wires.into_iter().collect(),
         input_ports,
+        clock: ClockPin::Off,
     };
     (patch, notices.into_iter().collect())
 }
@@ -521,6 +571,61 @@ mod tests {
     use EndKind::{App, Device};
     fn w(from: (EndKind, &str, u8), to: (EndKind, &str, u8)) -> Wire {
         Wire::new(from, to)
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn passthrough_mod_routes_like_a_splitter() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../modkit-tests/fixtures/good/test.passthrough");
+        let lm = apricott_mod::load_dir(std::path::Path::new(dir), &apricott_mod::Context::loader()).ok().unwrap();
+        apricott_mod::registry::set_thread_mods(vec![lm]);
+        let through = |type_name: &str, kind: AudioKind| {
+            let mut r = Rack::new();
+            let (a, m, o) = (r.app_source("firefox"), r.module(type_name, kind, "default", &[(1, false), (2, false), (3, true), (4, true)]), r.hw_out("fosi"));
+            r.stereo(a, 1, m, 1);
+            r.stereo(m, 3, o, 1);
+            r.build()
+        };
+        let (p, n) = through("mod:test.passthrough", AudioKind::Mod);
+        assert_eq!(p.wire, vec![w((App, "firefox", 0), (Device, "fosi", 0)), w((App, "firefox", 1), (Device, "fosi", 1))]);
+        assert!(!n.iter().any(|l| l.contains("doesn't pass audio")), "{n:?}");
+        assert_eq!(p.wire, through("Splitter", AudioKind::LuaProcessor).0.wire);
+        // a mod that isn't loaded passes nothing
+        let (p, n) = through("mod:test.other", AudioKind::Mod);
+        assert!(p.wire.is_empty());
+        assert!(n.iter().any(|l| l.contains("doesn't pass audio")));
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn dsp_mods_wire_to_their_node() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../mods");
+        let load = |id: &str| apricott_mod::load_dir(&std::path::Path::new(dir).join(id), &apricott_mod::Context::loader()).ok().unwrap();
+        apricott_mod::registry::set_thread_mods(vec![load("apricott.tone-generator"), load("apricott.recorder")]);
+        let mut r = Rack::new();
+        let tone = r.module("mod:apricott.tone-generator", AudioKind::Mod, "default", &[(1, true), (2, true), (9, false), (10, false), (11, false)]);
+        r.modules[tone].uid = 11;
+        let rec = r.module("mod:apricott.recorder", AudioKind::Mod, "default", &[(1, false), (2, false), (9, false), (10, false), (11, true)]);
+        r.modules[rec].uid = 22;
+        let (out, app) = (r.hw_out("fosi"), r.app_source("firefox"));
+        r.stereo(tone, 1, out, 1);
+        r.stereo(app, 1, rec, 1);
+        // the tone also goes to the recorder, through a splitter
+        let sp = r.splitter();
+        r.cable(tone, 1, sp, 1);
+        r.cable(sp, 3, rec, 2);
+        let (p, n) = r.build();
+        let want = vec![
+            w((App, "firefox", 0), (Device, "apricott_mod_22", 0)),
+            w((App, "firefox", 1), (Device, "apricott_mod_22", 1)),
+            w((Device, "apricott_mod_11", 0), (Device, "apricott_mod_22", 1)),
+            w((Device, "apricott_mod_11", 0), (Device, "fosi", 0)),
+            w((Device, "apricott_mod_11", 1), (Device, "fosi", 1)),
+        ];
+        assert_eq!(p.wire, want);
+        assert!(!n.iter().any(|l| l.contains("doesn't pass audio")), "{n:?}");
+        // no virtual devices: the mod host makes these nodes
+        assert!(!p.virtual_devices.iter().any(|v| v.name.starts_with("apricott_mod_")));
     }
 
     #[test]

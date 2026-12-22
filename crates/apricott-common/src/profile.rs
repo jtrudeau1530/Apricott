@@ -22,7 +22,7 @@ pub struct Profile {
     pub decor: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ProfileModule {
     pub type_name: String,
     pub slot_index: usize,
@@ -40,9 +40,12 @@ pub struct ProfileModule {
     pub uid: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos: Option<[i32; 2]>,
+    /// Canvas size of a mod's module, so its space stays taken while the mod is missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<[i32; 2]>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ProfileCable {
     pub from_slot: usize,
     pub from_jack_id: u8,
@@ -328,6 +331,7 @@ mod tests {
             device_port: Some("analog-input-linein".into()),
             uid: Some(7),
             pos: Some([0, 0]),
+            size: None,
         };
         let text = toml::to_string(&m).unwrap();
         assert!(text.contains("device_port = \"analog-input-linein\""));

@@ -1,0 +1,158 @@
+modkit = 1
+
+[mod]
+id = "apricott.echo"
+title = "Echo"
+version = "1.0.0"
+author = "Apricott"
+description = "A stereo echo with repeats, up to 2 seconds."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "{time}"
+
+[[params]]
+id = "time"
+label = "Time"
+min = 10.0
+max = 2000.0
+default = 350.0
+curve = "log"
+unit = "ms"
+digits = 0
+
+[[params]]
+id = "feedback"
+label = "Repeats"
+min = 0.0
+max = 0.9
+default = 0.35
+digits = 2
+
+[[params]]
+id = "mix"
+label = "Mix"
+min = 0.0
+max = 1.0
+default = 0.3
+digits = 2
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "MIX"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "mix" }
+
+[[controls]]
+id = "time-knob"
+kind = "knob"
+param = "time"
+label = "TIME"
+x = 32
+y = 80
+size = 32
+
+[[controls]]
+id = "feedback-knob"
+kind = "knob"
+param = "feedback"
+label = "REPEATS"
+x = 72
+y = 80
+size = 32
+
+[[controls]]
+id = "mix-knob"
+kind = "knob"
+param = "mix"
+label = "MIX"
+x = 112
+y = 80
+size = 32
+
+[dsp]
+[[dsp.blocks]]
+id = "left"
+type = "delay"
+set = { max_ms = 2000 }
+bind = { time_ms = "time", feedback = "feedback", mix = "mix" }
+
+[[dsp.blocks]]
+id = "right"
+type = "delay"
+set = { max_ms = 2000 }
+bind = { time_ms = "time", feedback = "feedback", mix = "mix" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "left.in"
+
+# keeps the output, dry and repeats together, under 0 dBFS; under that it changes nothing
+[[dsp.blocks]]
+id = "limit_l"
+type = "dynamics"
+value = { mode = 1, threshold = 0.0, attack_ms = 0.0, release_ms = 50.0 }
+
+[[dsp.blocks]]
+id = "limit_r"
+type = "dynamics"
+value = { mode = 1, threshold = 0.0, attack_ms = 0.0, release_ms = 50.0 }
+
+[[dsp.wires]]
+from = "left.out"
+to = "limit_l.in"
+
+[[dsp.wires]]
+from = "limit_l.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "right.in"
+
+[[dsp.wires]]
+from = "right.out"
+to = "limit_r.in"
+
+[[dsp.wires]]
+from = "limit_r.out"
+to = "jack.4"

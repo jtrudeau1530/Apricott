@@ -35,6 +35,8 @@ pub enum AudioKind {
     StreamDeck,
     /// One page of the Stream Deck: 8 keys, 4 dials, 4 strip sections.
     DeckPage,
+    /// A custom module from a mod package (type name `mod:<id>`).
+    Mod,
 }
 
 /// An old switch setting "<hold|toggle>|<key combo>", moved to a Hotkey Detector on load.
@@ -51,6 +53,9 @@ pub fn switch_config(device_name: &str) -> (bool, String) {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ModuleType {
     pub name: String,
+    /// Name shown to people; empty: `name`.
+    #[serde(default)]
+    pub title: String,
     pub description: String,
     pub asset_dir: String,
     pub panel_sprite: String,
@@ -66,8 +71,26 @@ pub struct ModuleType {
     pub size: [i32; 2],
 }
 
+impl ModuleType {
+    /// The name shown in the catalog and hover text.
+    pub fn title(&self) -> &str {
+        if self.title.is_empty() { &self.name } else { &self.title }
+    }
+}
+
 pub fn default_size() -> [i32; 2] {
     [MODULE_W, MODULE_H]
+}
+
+/// Smallest panel a mod can have.
+pub const MIN_MODULE_SIZE: [i32; 2] = [64, 128];
+
+/// Biggest panel a mod can have.
+pub const MAX_MODULE_SIZE: [i32; 2] = [1152, 768];
+
+/// Could a mod have this size? Sizes read from a rack file are checked with it.
+pub fn size_ok(size: [i32; 2]) -> bool {
+    (MIN_MODULE_SIZE[0]..=MAX_MODULE_SIZE[0]).contains(&size[0]) && (MIN_MODULE_SIZE[1]..=MAX_MODULE_SIZE[1]).contains(&size[1])
 }
 
 /// A placed instance of a module in the rack.
@@ -123,7 +146,8 @@ pub fn overlaps(a: [i32; 2], b: [i32; 2]) -> bool {
 
 /// Do two modules (position, size) overlap?
 pub fn overlaps_sized(a: [i32; 2], asz: [i32; 2], b: [i32; 2], bsz: [i32; 2]) -> bool {
-    a[0] < b[0] + bsz[0] && b[0] < a[0] + asz[0] && a[1] < b[1] + bsz[1] && b[1] < a[1] + asz[1]
+    let end = |p: i32, sz: i32| p.saturating_add(sz);
+    a[0] < end(b[0], bsz[0]) && b[0] < end(a[0], asz[0]) && a[1] < end(b[1], bsz[1]) && b[1] < end(a[1], asz[1])
 }
 
 /// A fresh random non-zero module uid, below 2^62 so it fits TOML's i64.

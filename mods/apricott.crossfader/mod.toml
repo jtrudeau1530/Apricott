@@ -1,0 +1,142 @@
+modkit = 1
+
+[mod]
+id = "apricott.crossfader"
+title = "Crossfader"
+version = "1.0.0"
+author = "Apricott"
+description = "Fades between two stereo sources, A and B, constant power."
+category = "Switches"
+min_apricott = "0.3.0"
+
+[panel]
+width = 208
+height = 256
+lcd = true
+lcd_text = "A {pos} B"
+
+# 0 all A, 1 all B
+[[params]]
+id = "pos"
+label = "Position"
+min = 0.0
+max = 1.0
+default = 0.5
+digits = 2
+
+[[jacks]]
+id = 1
+label = "A L"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "A R"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "B L"
+dir = "in"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "B R"
+dir = "in"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 5
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 152
+y = 216
+
+[[jacks]]
+id = 6
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 184
+y = 216
+
+[[jacks]]
+id = 9
+label = "X-FADE"
+dir = "in"
+signal = "control"
+x = 104
+y = 176
+on = { param = "pos" }
+
+[[controls]]
+id = "a-label"
+kind = "label"
+text = "A"
+size = 8
+x = 20
+y = 104
+
+[[controls]]
+id = "pos-fader"
+kind = "fader"
+param = "pos"
+x = 32
+y = 92
+w = 144
+h = 24
+
+[[controls]]
+id = "b-label"
+kind = "label"
+text = "B"
+size = 8
+x = 188
+y = 104
+
+[dsp]
+[[dsp.blocks]]
+id = "left"
+type = "xfade"
+bind = { pos = "pos" }
+
+[[dsp.blocks]]
+id = "right"
+type = "xfade"
+bind = { pos = "pos" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "left.a"
+
+[[dsp.wires]]
+from = "jack.3"
+to = "left.b"
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.5"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "right.a"
+
+[[dsp.wires]]
+from = "jack.4"
+to = "right.b"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.6"

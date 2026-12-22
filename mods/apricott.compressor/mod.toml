@@ -1,0 +1,209 @@
+modkit = 1
+
+[mod]
+id = "apricott.compressor"
+title = "Compressor"
+version = "1.0.0"
+author = "Apricott"
+description = "A stereo compressor; both sides follow the louder one, so the image holds still."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 208
+height = 256
+lcd = true
+lcd_text = "GR {left.gr} DB"
+
+[[params]]
+id = "threshold"
+label = "Threshold"
+min = -60.0
+max = 0.0
+default = -18.0
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "ratio"
+label = "Ratio"
+min = 1.0
+max = 20.0
+default = 4.0
+curve = "log"
+digits = 1
+
+[[params]]
+id = "knee"
+label = "Knee"
+min = 0.0
+max = 24.0
+default = 6.0
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "attack"
+label = "Attack"
+min = 0.1
+max = 200.0
+default = 10.0
+curve = "log"
+unit = "ms"
+digits = 1
+
+[[params]]
+id = "release"
+label = "Release"
+min = 20.0
+max = 2000.0
+default = 150.0
+curve = "log"
+unit = "ms"
+digits = 0
+
+[[params]]
+id = "makeup"
+label = "Makeup"
+min = 0.0
+max = 24.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 152
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 184
+y = 216
+
+[[jacks]]
+id = 9
+label = "THRESH"
+dir = "in"
+signal = "control"
+x = 104
+y = 176
+on = { param = "threshold" }
+
+[[controls]]
+id = "threshold-knob"
+kind = "knob"
+param = "threshold"
+label = "THRESH"
+x = 32
+y = 72
+size = 32
+
+[[controls]]
+id = "ratio-knob"
+kind = "knob"
+param = "ratio"
+label = "RATIO"
+x = 80
+y = 72
+size = 32
+
+[[controls]]
+id = "knee-knob"
+kind = "knob"
+param = "knee"
+label = "KNEE"
+x = 128
+y = 72
+size = 32
+
+[[controls]]
+id = "attack-knob"
+kind = "knob"
+param = "attack"
+label = "ATTACK"
+x = 32
+y = 132
+size = 32
+
+[[controls]]
+id = "release-knob"
+kind = "knob"
+param = "release"
+label = "RELEASE"
+x = 80
+y = 132
+size = 32
+
+[[controls]]
+id = "makeup-knob"
+kind = "knob"
+param = "makeup"
+label = "MAKEUP"
+x = 128
+y = 132
+size = 32
+
+[[controls]]
+id = "gr-meter"
+kind = "meter"
+source = "left.reduction"
+segments = 12
+label = "GR"
+x = 176
+y = 44
+w = 12
+h = 120
+
+[dsp]
+# each side reads the louder of L and R, so both move together and a mic on one side reads true
+[[dsp.blocks]]
+id = "left"
+type = "dynamics"
+value = { mode = 0.0, link = 1 }
+bind = { threshold = "threshold", ratio = "ratio", knee = "knee", attack_ms = "attack", release_ms = "release", makeup = "makeup" }
+
+[[dsp.blocks]]
+id = "right"
+type = "dynamics"
+value = { mode = 0.0, link = 1 }
+bind = { threshold = "threshold", ratio = "ratio", knee = "knee", attack_ms = "attack", release_ms = "release", makeup = "makeup" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["left.in", "right.side"]
+
+[[dsp.wires]]
+from = "jack.2"
+to = ["right.in", "left.side"]
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.4"
