@@ -129,11 +129,11 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                         .iter()
                         .filter_map(|id| state.modules.get(*id).map(|m| (*id, [m.pos[0] + d[0], m.pos[1] + d[1]])))
                         .collect();
-                    // modules don't land on modules or clips
-                    let clips = state.decor.clip_boxes();
+                    // modules don't land on modules (missing mods' too) or clips
+                    let left: Vec<_> = state.taken_except(|o| state.selected.contains(&o)).chain(state.decor.clip_boxes()).collect();
                     let blocked = moves.iter().any(|(id, p)| {
                         let sz = size_of(state, *id);
-                        others.iter().chain(&clips).any(|(o, osz)| overlaps_sized(*o, *osz, *p, sz))
+                        left.iter().any(|(o, osz)| overlaps_sized(*o, *osz, *p, sz))
                     });
                     Some((moves, blocked, None))
                 }
@@ -145,7 +145,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                     guides = g;
                     aligned_to = t;
                     let clips = state.decor.clip_boxes();
-                    let blocked = others.iter().chain(&clips).any(|(o, osz)| overlaps_sized(*o, *osz, target, sz));
+                    let blocked = state.taken().chain(clips).any(|(o, osz)| overlaps_sized(o, osz, target, sz));
                     Some((vec![], blocked, Some((target, sz))))
                 }
                 DragState::Idle => None,
@@ -638,9 +638,8 @@ fn paste_clipboard(state: &mut AppState, cursor: Option<egui::Pos2>) {
     let types: Vec<Option<apricott_common::module::ModuleType>> = mods.iter().map(|(t, ..)| crate::registry::find_module_type(t)).collect();
     // at the pointer, else near the origin, then shifted right until clear
     let base = cursor.map(|p| snap(state.rack.to_canvas(p, state.rack_origin))).unwrap_or([GRID * 2, GRID * 2]);
-    // clear of modules and clips
-    let mut taken: Vec<([i32; 2], [i32; 2])> = state.modules.values().map(|m| (m.pos, m.size)).collect();
-    taken.extend(state.decor.clip_boxes());
+    // clear of modules (missing mods' too) and clips
+    let taken: Vec<([i32; 2], [i32; 2])> = state.taken().chain(state.decor.clip_boxes()).collect();
     let fits = |b: [i32; 2]| {
         mods.iter().zip(&types).all(|((_, off, ..), t)| {
             let sz = t.as_ref().map(|t| t.size).unwrap_or([MODULE_W, MODULE_H]);
@@ -911,6 +910,18 @@ mod tests {
 
     fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
         egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }
+    }
+
+    #[test]
+    fn paste_keeps_off_missing_mods_space() {
+        let (_, mut state) = test_canvas();
+        let wide = [2 * MODULE_W, MODULE_H];
+        state.reserved = vec![([GRID * 2, GRID * 2], wide)];
+        state.clipboard = Some((vec![("Amplifier".into(), [0, 0], String::new(), String::new(), String::new())], vec![]));
+        paste_clipboard(&mut state, None);
+        let id = *state.selected.iter().next().unwrap();
+        let m = &state.modules[id];
+        assert!(!overlaps_sized([GRID * 2, GRID * 2], wide, m.pos, m.size), "pasted at {:?}", m.pos);
     }
 
     #[test]

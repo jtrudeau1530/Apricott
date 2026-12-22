@@ -1,0 +1,129 @@
+modkit = 1
+
+[mod]
+id = "apricott.stereo-width"
+title = "Stereo Width"
+version = "1.0.0"
+author = "Apricott"
+description = "Mid/side width: 0 is mono, 1 leaves it as it is, 2 doubles the sides."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "WIDTH {width}"
+
+[[params]]
+id = "width"
+label = "Width"
+min = 0.0
+max = 2.0
+default = 1.0
+digits = 2
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "WIDTH"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "width" }
+
+[[controls]]
+id = "width-knob"
+kind = "knob"
+param = "width"
+label = "WIDTH"
+x = 72
+y = 100
+size = 48
+
+[dsp]
+# mid = (L + R) / 2, side = (L - R) / 2; L = mid + side * width, R = mid - side * width
+[[dsp.blocks]]
+id = "mid"
+type = "vca"
+value = { offset = 0.5 }
+
+[[dsp.blocks]]
+id = "flip_r"
+type = "gain"
+value = { invert = 1.0 }
+
+[[dsp.blocks]]
+id = "side"
+type = "vca"
+value = { offset = 0.5 }
+
+[[dsp.blocks]]
+id = "width"
+type = "vca"
+bind = { offset = "width" }
+
+[[dsp.blocks]]
+id = "flip_side"
+type = "gain"
+value = { invert = 1.0 }
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["mid.in", "side.in"]
+
+[[dsp.wires]]
+from = "jack.2"
+to = ["mid.in", "flip_r.in"]
+
+[[dsp.wires]]
+from = "flip_r.out"
+to = "side.in"
+
+[[dsp.wires]]
+from = "side.out"
+to = "width.in"
+
+[[dsp.wires]]
+from = "width.out"
+to = ["jack.3", "flip_side.in"]
+
+[[dsp.wires]]
+from = "flip_side.out"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "mid.out"
+to = ["jack.3", "jack.4"]

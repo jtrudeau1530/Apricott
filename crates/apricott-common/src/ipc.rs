@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// Commands sent from the GUI client to the service.
@@ -47,6 +49,19 @@ pub enum ClientMessage {
     Redo,
     /// GUI-owned canvas decor JSON; the service stores it and never reads it.
     SetDecor { json: String },
+    /// Transport on a mod module, e.g. "player.toggle", "rec.record",
+    /// "player.seek:0.25". Not an edit: no undo step, nothing saved.
+    ModAction { uid: u64, action: String },
+    /// Audio clock setting: "off", "auto" or an output's node.name.
+    SetClock { pin: String },
+    /// Look for a new release now.
+    CheckForUpdate,
+    /// Turn automatic update checks (about once a day) on or off.
+    SetUpdateChecks { on: bool },
+    /// Download and install this version (after the user confirmed it).
+    InstallUpdate { version: String },
+    /// Don't offer this version again.
+    SkipUpdate { version: String },
 }
 
 /// Events sent from the service to the GUI client.
@@ -64,6 +79,9 @@ pub enum ServerMessage {
         /// Canvas decor JSON (see ClientMessage::SetDecor).
         #[serde(default)]
         decor: String,
+        /// Space held by modules of mods that aren't installed: (pos, size).
+        #[serde(default)]
+        reserved: Vec<([i32; 2], [i32; 2])>,
     },
     ModuleAdded { module: IpcModule },
     ModuleRemoved { module_id: u64 },
@@ -98,8 +116,23 @@ pub enum ServerMessage {
     DeviceChanged { uid: u64, device_name: String },
     /// Capture devices' ports (only cards with any). Replaces the list.
     InputPorts { devices: Vec<DevicePorts> },
+    /// The audio clock setting and what the session made of it.
+    ClockState { status: ClockStatus },
+    /// The updater's state. Replaces the last one.
+    Update { status: crate::update::UpdateStatus },
     Error { message: String },
     Pong,
+    /// Live status of mod modules that changed (all after a FullState; empty = gone).
+    // keys: <block>.<status>, ctl.<param> while a cable drives it
+    ModStatus { entries: Vec<(u64, BTreeMap<String, ModValue>)> },
+}
+
+/// One live status value of a mod module.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub enum ModValue {
+    Num(f32),
+    Text(String),
+    Gate(bool),
 }
 
 /// Serializable module for IPC transport.
@@ -120,6 +153,19 @@ pub struct IpcModule {
     #[serde(default)]
     pub device_port: String,
     pub params: Vec<f32>,
+}
+
+/// The audio clock setting and what the session made of it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct ClockStatus {
+    /// "off", "auto" or an output's node.name.
+    pub pin: String,
+    /// The output the setting pins now, by node.name.
+    pub pinned: Option<String>,
+    /// WirePlumber has read a pin (off: one left from earlier rules).
+    pub loaded: bool,
+    /// The pinned output drives Apricott's devices.
+    pub driving: bool,
 }
 
 /// A capture device's ports and the active one.

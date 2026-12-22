@@ -56,13 +56,17 @@ pub fn load_modules(base_path: &str) {
 }
 
 pub fn all_module_types() -> Vec<ModuleType> {
-    MODULES.get().cloned().unwrap_or_default()
+    let all = MODULES.get().cloned().unwrap_or_default();
+    #[cfg(feature = "mods")]
+    let all = [all, apricott_mod::registry::module_types()].concat();
+    all
 }
 
 pub fn find_module_type(name: &str) -> Option<ModuleType> {
-    MODULES
-        .get()
-        .and_then(|modules| modules.iter().find(|m| m.name == name).cloned())
+    let found = MODULES.get().and_then(|modules| modules.iter().find(|m| m.name == name).cloned());
+    #[cfg(feature = "mods")]
+    let found = found.or_else(|| apricott_mod::registry::find(name).map(|m| m.module_type.clone()));
+    found
 }
 
 fn scan_module_dirs(base_path: &str) -> Vec<ModuleType> {
@@ -185,6 +189,7 @@ fn load_module_toml(dir: &Path) -> Result<ModuleType, String> {
 
     Ok(ModuleType {
         name: parsed.name,
+        title: String::new(),
         description: parsed.description,
         asset_dir: dir.to_string_lossy().to_string(),
         panel_sprite: format!("mod_{}_panel", dir_name),

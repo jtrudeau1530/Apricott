@@ -1,0 +1,199 @@
+modkit = 1
+
+[mod]
+id = "apricott.file-player"
+title = "File Player"
+version = "1.0.0"
+author = "Apricott"
+description = "Plays a WAV, FLAC, OGG or MP3 file, once or looped."
+category = "Players / Recorders"
+min_apricott = "0.3.0"
+
+[panel]
+width = 288
+height = 256
+lcd = true
+lcd_text = "{player.file}"
+
+[[params]]
+id = "level"
+label = "Level"
+min = -60.0
+max = 6.0
+default = 0.0
+curve = "db"
+min_off = true
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "loop"
+label = "Loop"
+toggle = true
+default = 0
+
+[[params]]
+id = "file"
+label = "File"
+setting = true
+kind = "file"
+
+[[jacks]]
+id = 1
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 232
+y = 216
+
+[[jacks]]
+id = 2
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 264
+y = 216
+
+[[jacks]]
+id = 9
+label = "PLAY"
+dir = "in"
+signal = "control"
+x = 24
+y = 216
+on = { action = "player.toggle" }
+
+[[jacks]]
+id = 10
+label = "STOP"
+dir = "in"
+signal = "control"
+x = 56
+y = 216
+on = { action = "player.stop" }
+
+[[jacks]]
+id = 11
+label = "LOOP"
+dir = "in"
+signal = "control"
+x = 88
+y = 216
+on = { hold = "loop" }
+
+[[jacks]]
+id = 12
+label = "LEVEL"
+dir = "in"
+signal = "control"
+x = 120
+y = 216
+on = { param = "level" }
+
+[[jacks]]
+id = 13
+label = "PLAYING"
+dir = "out"
+signal = "control"
+x = 160
+y = 216
+from = "player.playing"
+
+[[jacks]]
+id = 14
+label = "END"
+dir = "out"
+signal = "control"
+x = 192
+y = 216
+from = "player.ended"
+
+[[controls]]
+id = "time-lcd"
+kind = "lcd"
+text = "{player.time}"
+x = 24
+y = 36
+w = 240
+h = 16
+
+[[controls]]
+id = "play-btn"
+kind = "button"
+action = "player.toggle"
+label = "PLAY"
+x = 24
+y = 64
+w = 48
+h = 16
+
+[[controls]]
+id = "stop-btn"
+kind = "button"
+action = "player.stop"
+label = "STOP"
+x = 80
+y = 64
+w = 48
+h = 16
+
+[[controls]]
+id = "loop-btn"
+kind = "button"
+param = "loop"
+label = "LOOP"
+x = 136
+y = 64
+w = 48
+h = 16
+
+[[controls]]
+id = "load"
+kind = "file"
+param = "file"
+label = "LOAD"
+x = 192
+y = 64
+w = 72
+h = 16
+
+[[controls]]
+id = "scrub"
+kind = "scrub"
+source = "player.frac"
+action = "player.seek"
+x = 24
+y = 100
+w = 240
+h = 12
+
+[[controls]]
+id = "level-knob"
+kind = "knob"
+param = "level"
+label = "LEVEL"
+x = 144
+y = 156
+size = 36
+
+[[controls]]
+id = "playing-led"
+kind = "led"
+source = "player.playing"
+x = 264
+y = 156
+
+[dsp]
+[[dsp.blocks]]
+id = "player"
+type = "player"
+set = { channels = 2, file = "file" }
+bind = { level = "level", loop = "loop" }
+
+[[dsp.wires]]
+from = "player.out1"
+to = "jack.1"
+
+[[dsp.wires]]
+from = "player.out2"
+to = "jack.2"

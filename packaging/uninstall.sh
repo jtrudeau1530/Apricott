@@ -42,12 +42,16 @@ main() {
   fi
   # Also stop copies started by hand from the installed folder (only those).
   stop_installed apricott-service "$dest"
+  # the mod host stops by itself once its service is gone (saving a recording
+  # first); one still there after 15 s is stuck
+  stop_installed apricott-modhost "$dest" wait
   stop_installed apricott-gui "$dest"
 
   # 2. Remove the files Apricott installed.
   say "Removing the service, WirePlumber hook, icons and menu entry"
   rm -f -- "$unit"
   rm -f -- "$conf/wireplumber/wireplumber.conf.d/90-apricott-handover.conf"
+  rm -f -- "$conf/wireplumber/wireplumber.conf.d/91-apricott-clock.conf"
   rm -f -- "$data/wireplumber/scripts/apricott/apricott-audio-handover.lua"
   rmdir -- "$data/wireplumber/scripts/apricott" 2>/dev/null || true
   rm -f -- "$data/applications/apricott.desktop"
@@ -61,6 +65,8 @@ main() {
     systemctl --user daemon-reload || true
     systemctl --user reset-failed apricott.service 2>/dev/null || true
   fi
+
+  remove_own_mods "$data/apricott/mods"
 
   # 3. Give audio back to WirePlumber.
   restore_audio "$systemd" "$state"
@@ -89,6 +95,8 @@ main() {
 
   # 6. The program itself (this script may live inside it: bash has already
   # read this whole function, so removing the file is safe).
+  # and what the updater keeps beside it and in the cache
+  rm -rf -- "$dest.previous" "$dest.previous.tmp" "$dest.failed" "${XDG_CACHE_HOME:-$HOME/.cache}/apricott/updates" "$HOME/.cache/apricott/updates"
   if [[ -d "$dest" ]]; then
     chmod -R u+w -- "$dest" 2>/dev/null || true
     rm -rf -- "$dest"
@@ -104,6 +112,25 @@ main() {
   fi
 }
 
+# Apricott's own mods; other mods are left alone. A linked folder loses only
+# its link, never what it points to.
+remove_own_mods() {
+  local dir="$1" m n=0
+  for m in "$dir"/apricott.*; do
+    if [[ -L "$m" ]]; then
+      rm -f -- "$m"; n=$((n + 1))
+    elif [[ -d "$m" && -f "$m/mod.toml" ]]; then
+      rm -rf -- "$m"; n=$((n + 1))
+    fi
+  done
+  [[ $n -eq 0 ]] || say "Removed Apricott's mods ($n) from $dir"
+  # left by an install that was cut short
+  for m in "$dir"/.apricott.*.new; do
+    if [[ -L "$m" ]]; then rm -f -- "$m"; elif [[ -d "$m" ]]; then rm -rf -- "$m"; fi
+  done
+  rmdir -- "$dir" 2>/dev/null || true
+}
+
 say()  { printf '==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -112,7 +139,7 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 # another copy of Apricott elsewhere is left alone). Process names are cut to
 # 15 characters by the kernel, so match the executable path in /proc instead.
 stop_installed() {
-  local name="$1" dir="$2" d exe pids=() pid alive
+  local name="$1" dir="$2" mode="${3:-}" d exe pids=() pid alive
   for d in /proc/[0-9]*; do
     [[ -O "$d" ]] || continue
     exe="$(readlink "$d/exe" 2>/dev/null)" || continue
@@ -121,6 +148,18 @@ stop_installed() {
     fi
   done
   [[ ${#pids[@]} -gt 0 ]] || return 0
+  if [[ "$mode" == wait ]]; then
+    say "Waiting for $name to finish (pid ${pids[*]})"
+    for _ in $(seq 30); do
+      alive=0
+      for pid in "${pids[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
+      [[ $alive -eq 1 ]] || return 0
+      sleep 0.5
+    done
+    say "$name didn't finish in 15 s, killing it"
+    for pid in "${pids[@]}"; do kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null; done
+    return 0
+  fi
   say "Stopping $name (pid ${pids[*]})"
   kill "${pids[@]}" 2>/dev/null || true
   for _ in 1 2 3 4 5 6 7 8 9 10; do

@@ -7,6 +7,7 @@ use apricott_common::ipc::{ClientMessage, ServerMessage};
 use apricott_common::wire::{self, FrameReader};
 
 use crate::service_state::ServiceState;
+use crate::updater::Request;
 
 struct IpcClient {
     stream: UnixStream,
@@ -88,6 +89,32 @@ impl InstanceLock {
     }
 }
 
+/// True once a running service answers a Ping, waiting up to `wait`.
+pub fn ping(wait: std::time::Duration) -> bool {
+    use std::time::{Duration, Instant};
+    let until = Instant::now() + wait;
+    let Ok(frame) = wire::encode_message(&ClientMessage::Ping) else { return false };
+    while Instant::now() < until {
+        if let Ok(mut s) = UnixStream::connect(runtime_dir().join("control.sock")) {
+            let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
+            if s.write_all(&frame).is_ok() {
+                let mut reader = FrameReader::new();
+                while Instant::now() < until {
+                    match wire::read_message::<ServerMessage>(&mut s, &mut reader) {
+                        Ok(Some(ServerMessage::Pong)) => return true,
+                        Ok(_) => {}
+                        // a bad frame is skipped; lost framing ends this try
+                        Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::InvalidData) && !reader.broken() => {}
+                        Err(_) => break,
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    false
+}
+
 // ---- server ----
 
 pub struct IpcServer {
@@ -143,12 +170,16 @@ impl IpcServer {
                     // queued before the client joins, so it comes before any later event
                     let first = [
                         state.full_state_message(),
+                        #[cfg(feature = "mods")]
+                        state.mod_status_message(),
                         ServerMessage::AppList { apps: state.apps.clone() },
                         ServerMessage::RoutingNotices { lines: state.notices.clone() },
                         ServerMessage::OfflineModules { uids: state.offline.clone() },
                         state.switch_states_msg(),
                         ServerMessage::DeckList { decks: state.deck_list.clone() },
                         ServerMessage::InputPorts { devices: state.input_ports.clone() },
+                        state.clock_state_msg(),
+                        ServerMessage::Update { status: state.update.clone() },
                     ];
                     let queued = first.iter().try_for_each(|msg| {
                         client.out.extend(wire::encode_message(msg)?);
@@ -403,6 +434,7 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
                 state.dirty = true;
             }
         }
+        ClientMessage::SetClock { pin } => state.set_clock_pin(&pin),
         ClientMessage::GetState => {
             let full = state.full_state_message();
             state.pending_events.push(full);
@@ -465,6 +497,21 @@ fn handle_client_message(state: &mut ServiceState, msg: ClientMessage) {
             Some(id) => state.set_device_port(id, port),
             None => resync(state, format!("Set port failed: no module {uid}")),
         },
+        // transport is live state: no undo step, nothing saved
+        #[cfg(feature = "mods")]
+        ClientMessage::ModAction { uid, action } => {
+            if crate::mods::valid_action(state, uid, &action) {
+                state.mod_actions.push((uid, action));
+            } else {
+                log::warn!("mod action {action} on module {uid}: no such verb");
+            }
+        }
+        #[cfg(not(feature = "mods"))]
+        ClientMessage::ModAction { .. } => {}
+        ClientMessage::CheckForUpdate => state.update_requests.push(Request::Check),
+        ClientMessage::SetUpdateChecks { on } => state.update_requests.push(Request::SetChecks(on)),
+        ClientMessage::InstallUpdate { version } => state.update_requests.push(Request::Install(version)),
+        ClientMessage::SkipUpdate { version } => state.update_requests.push(Request::Skip(version)),
     }
 }
 
@@ -537,8 +584,8 @@ mod tests {
             }
         };
         assert!(matches!(next(), ServerMessage::FullState { .. }));
-        // six more first messages, then the later event
-        for _ in 0..6 {
+        // the other first messages (mod status too with mods), then the later event
+        for _ in 0..if cfg!(feature = "mods") { 9 } else { 8 } {
             assert!(!matches!(next(), ServerMessage::Pong));
         }
         assert!(matches!(next(), ServerMessage::Pong));

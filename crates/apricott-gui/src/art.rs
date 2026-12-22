@@ -1,8 +1,8 @@
-//! SVG art from assets/art, drawn at the current zoom and cached.
+//! SVG art from assets/art (and mods' own art), drawn at the current zoom and cached.
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use egui::{Color32, Mesh, Pos2, Rect, Shape, TextureHandle, Vec2};
 use resvg::{tiny_skia, usvg};
@@ -26,9 +26,13 @@ const FULL_UV: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 struct Asset {
     w: f32,
     h: f32,
+    #[serde(default)]
     ox: f32,
+    #[serde(default)]
     oy: f32,
+    #[serde(default)]
     vw: f32,
+    #[serde(default)]
     vh: f32,
     #[serde(default)]
     strokes: Vec<AssetStroke>,
@@ -82,10 +86,13 @@ struct Cache {
 }
 
 struct Art {
-    entries: HashMap<String, Entry>,
+    entries: HashMap<String, Arc<Entry>>,
     missing: Option<String>,
     cache: Mutex<Cache>,
 }
+
+// mods' art, named mod:<id>/<name>, added after startup
+static EXTRA: RwLock<Option<HashMap<String, Arc<Entry>>>> = RwLock::new(None);
 
 static ART: OnceLock<Art> = OnceLock::new();
 
@@ -113,7 +120,7 @@ fn load() -> Art {
     Art { entries: HashMap::new(), missing: Some(tried), cache: Mutex::default() }
 }
 
-fn load_dir(dir: &Path) -> HashMap<String, Entry> {
+fn load_dir(dir: &Path) -> HashMap<String, Arc<Entry>> {
     let mut entries = HashMap::new();
     let Ok(data) = std::fs::read(dir.join("manifest.json")) else { return entries };
     let manifest: HashMap<String, Asset> = match serde_json::from_slice(&data) {
@@ -154,9 +161,67 @@ fn load_dir(dir: &Path) -> HashMap<String, Entry> {
             }
         }
         let entry = Entry { tree, size: Vec2::new(asset.w, asset.h), origin: Vec2::new(asset.ox, asset.oy), view: Vec2::new(asset.vw, asset.vh), strokes };
-        entries.insert(name, entry);
+        entries.insert(name, Arc::new(entry));
     }
     entries
+}
+
+fn entry(name: &str) -> Option<Arc<Entry>> {
+    if let Some(e) = art().entries.get(name) {
+        return Some(e.clone());
+    }
+    EXTRA.read().ok()?.as_ref()?.get(name).cloned()
+}
+
+// ---- mod art ----
+
+/// Load the art the mod loader accepted as `mod:<id>/<name>`. Returns how many loaded.
+#[cfg(feature = "mods")]
+pub fn register_mod_art(id: &str, dir: &Path, index: &apricott_mod::art::ArtIndex) -> usize {
+    let Ok(files) = std::fs::read_dir(dir.join("art")) else { return 0 };
+    let mut found = Vec::new();
+    for path in files.flatten().map(|f| f.path()) {
+        if path.extension().is_none_or(|x| !x.eq_ignore_ascii_case("svg")) {
+            continue;
+        }
+        let Some((name, b)) = path.file_stem().and_then(|n| n.to_str()).and_then(|n| index.assets.get_key_value(n)) else { continue };
+        let Ok(data) = std::fs::read(&path) else { continue };
+        found.push((name.clone(), data, *b));
+    }
+    replace_mod_art(id, found)
+}
+
+// replace every asset of mod `id` with these SVGs
+#[cfg(feature = "mods")]
+fn replace_mod_art(id: &str, assets: Vec<(String, Vec<u8>, apricott_mod::art::AssetBox)>) -> usize {
+    let prefix = apricott_mod::layout::mod_art(id, "");
+    let mut loaded = HashMap::new();
+    for (name, data, b) in assets {
+        let tree = match usvg::Tree::from_data(&data, &usvg::Options::default()) {
+            Ok(t) => t,
+            Err(e) => {
+                log::warn!("art: bad SVG {prefix}{name}: {e}");
+                continue;
+            }
+        };
+        let own = tree.size();
+        let view = Vec2::new(if b.vw > 0.0 { b.vw } else { own.width() }, if b.vh > 0.0 { b.vh } else { own.height() });
+        let entry = Entry { tree, size: Vec2::new(b.w, b.h), origin: Vec2::new(b.ox, b.oy), view, strokes: Vec::new() };
+        loaded.insert(format!("{prefix}{name}"), Arc::new(entry));
+    }
+    let n = loaded.len();
+    if let Ok(mut extra) = EXTRA.write() {
+        let extra = extra.get_or_insert_with(HashMap::new);
+        extra.retain(|k, _| !k.starts_with(&prefix));
+        extra.extend(loaded);
+    }
+    // drop the old rasters
+    if let Ok(mut cache) = art().cache.lock() {
+        let gone: usize = cache.assets.iter().filter(|(k, _)| k.starts_with(&prefix)).flat_map(|(_, r)| r.by_bucket.values()).map(|t| t.bytes).sum();
+        cache.assets.retain(|k, _| !k.starts_with(&prefix));
+        cache.bytes -= gone;
+    }
+    n
 }
 
 /// Where manifest.json was looked for, if it's missing.
@@ -166,11 +231,12 @@ pub fn missing() -> Option<&'static str> {
 
 /// Is there art called `name`?
 pub fn has(name: &str) -> bool {
-    art().entries.contains_key(name)
+    entry(name).is_some()
 }
 
 /// Cable layers of a cross-section asset, in drawing order.
 pub fn strokes(name: &str) -> &'static [StrokeLayer] {
+    // built-in art only
     art().entries.get(name).map_or(&[], |e| e.strokes.as_slice())
 }
 
@@ -248,9 +314,9 @@ fn quad(mesh: &mut Mesh, pts: [Pos2; 4], uv: Rect, tint: Color32) {
 
 /// Draw the asset with its box stretched to `rect`.
 pub fn draw(p: &egui::Painter, name: &str, rect: Rect, tint: Color32) {
-    let Some(e) = art().entries.get(name) else { return };
+    let Some(e) = entry(name) else { return };
     let s = rect.size() / e.size.max(Vec2::splat(0.01));
-    let Some(t) = texture(p, name, e, s.max_elem()) else { return };
+    let Some(t) = texture(p, name, &e, s.max_elem()) else { return };
     let r = Rect::from_min_size(rect.min - e.origin * s, e.view * s);
     let mut mesh = Mesh::with_texture(t.id());
     mesh.add_rect_with_uv(r, FULL_UV, tint);
@@ -259,14 +325,14 @@ pub fn draw(p: &egui::Painter, name: &str, rect: Rect, tint: Color32) {
 
 /// Draw at `scale` with the asset's box centred on `c`.
 pub fn draw_centered(p: &egui::Painter, name: &str, c: Pos2, scale: f32, tint: Color32) {
-    let Some(e) = art().entries.get(name) else { return };
+    let Some(e) = entry(name) else { return };
     draw(p, name, Rect::from_center_size(c, e.size * scale), tint);
 }
 
 /// Draw turned clockwise by `angle` about `pivot` (art px), with `pivot` on `at`.
 pub fn draw_rotated(p: &egui::Painter, name: &str, pivot: Vec2, at: Pos2, scale: f32, angle: f32, flip_x: bool, tint: Color32) {
-    let Some(e) = art().entries.get(name) else { return };
-    let Some(t) = texture(p, name, e, scale) else { return };
+    let Some(e) = entry(name) else { return };
+    let Some(t) = texture(p, name, &e, scale) else { return };
     let (s, c) = angle.sin_cos();
     let map = |x: f32, y: f32| {
         let mut v = (Vec2::new(x, y) - pivot) * scale;
@@ -283,8 +349,8 @@ pub fn draw_rotated(p: &egui::Painter, name: &str, pivot: Vec2, at: Pos2, scale:
 
 /// Nine-slice into `rect`, `inset` art px (left, top, right, bottom) kept at `scale`.
 pub fn draw9(p: &egui::Painter, name: &str, rect: Rect, scale: f32, inset: [f32; 4], tint: Color32) {
-    let Some(e) = art().entries.get(name) else { return };
-    let Some(t) = texture(p, name, e, scale) else { return };
+    let Some(e) = entry(name) else { return };
+    let Some(t) = texture(p, name, &e, scale) else { return };
     let [l, tp, r, b] = inset;
     let (o, sz, v) = (e.origin, e.size, e.view);
     // edges in the SVG view
@@ -307,8 +373,8 @@ pub fn draw9(p: &egui::Painter, name: &str, rect: Rect, scale: f32, inset: [f32;
 
 /// Repeat the asset's box as `step` screen px tiles from `origin`, over `rect`.
 pub fn tile(p: &egui::Painter, name: &str, rect: Rect, origin: Pos2, step: f32, tint: Color32) {
-    let Some(e) = art().entries.get(name) else { return };
-    let Some(t) = texture(p, name, e, step / e.size.x.max(0.01)) else { return };
+    let Some(e) = entry(name) else { return };
+    let Some(t) = texture(p, name, &e, step / e.size.x.max(0.01)) else { return };
     // only the box, so tiles meet exactly
     let uv = Rect::from_min_max((e.origin / e.view).to_pos2(), ((e.origin + e.size) / e.view).to_pos2());
     let first = |o: f32, lo: f32| o + ((lo - o) / step).floor() * step;
@@ -323,4 +389,36 @@ pub fn tile(p: &egui::Painter, name: &str, rect: Rect, origin: Pos2, step: f32, 
         y += step;
     }
     p.add(Shape::mesh(mesh));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(feature = "mods")]
+    fn mod_art_registers_and_is_replaced() {
+        use apricott_mod::art::{scan, AssetBox};
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../modkit-tests/fixtures/good/test.with-art"));
+        assert_eq!(register_mod_art("test.with-art", dir, &scan(dir).0), 2);
+        assert!(has("mod:test.with-art/panel") && has("mod:test.with-art/knob-body"));
+        let panel = entry("mod:test.with-art/panel").unwrap();
+        assert_eq!((panel.size, panel.origin), (Vec2::new(144.0, 256.0), Vec2::new(0.5, 0.5)));
+        // a mod without art has none
+        let none = dir.with_file_name("test.passthrough");
+        assert_eq!(register_mod_art("test.passthrough", &none, &scan(&none).0), 0);
+        // registering again replaces the mod's art; old names go
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><rect width="10" height="20"/></svg>"#.to_vec();
+        let boxed = AssetBox { w: 8.0, h: 16.0, ox: 1.0, oy: 2.0, vw: 10.0, vh: 20.0 };
+        assert_eq!(replace_mod_art("test.with-art", vec![("bar".into(), svg.clone(), boxed), ("bad".into(), b"<nope".to_vec(), boxed)]), 1);
+        assert!(!has("mod:test.with-art/panel"));
+        let bar = entry("mod:test.with-art/bar").unwrap();
+        assert_eq!((bar.size, bar.origin, bar.view), (Vec2::new(8.0, 16.0), Vec2::new(1.0, 2.0), Vec2::new(10.0, 20.0)));
+        // no view size: the SVG's own
+        replace_mod_art("test.with-art", vec![("own".into(), svg, AssetBox { vw: 0.0, vh: 0.0, ..boxed })]);
+        assert_eq!(entry("mod:test.with-art/own").unwrap().view, Vec2::new(10.0, 20.0));
+        // only art the loader accepted
+        assert_eq!(register_mod_art("test.with-art", dir, &Default::default()), 0);
+        assert!(!has("mod:test.with-art/panel"));
+    }
 }

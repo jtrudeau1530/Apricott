@@ -21,6 +21,9 @@ pub struct Patch {
     /// Input port to keep active on a capture device: node.name -> route name.
     #[serde(default)]
     pub input_ports: BTreeMap<String, String>,
+    /// Which device sets the audio clock.
+    #[serde(default)]
+    pub clock: crate::clock::ClockPin,
 }
 
 /// A named virtual device Apricott creates (node.name starts "apricott_vdev_").
@@ -184,7 +187,8 @@ pub fn pair_ports(from: &[&Port], to: &[&Port]) -> Vec<(u32, u32)> {
     out
 }
 
-// port for a channel: by position name (FL/FR), else by order; a mono port serves all
+// port for a channel: by position name (FL/FR), then AUX<n> (mod nodes), else by
+// order; a mono port serves all
 fn channel_port<'a>(ports: &[&'a Port], ch: u8) -> Option<&'a Port> {
     if ports.len() == 1 {
         return Some(ports[0]);
@@ -194,9 +198,11 @@ fn channel_port<'a>(ports: &[&'a Port], ch: u8) -> Option<&'a Port> {
         1 => &["FR", "R"],
         _ => &[],
     };
+    let aux = format!("AUX{ch}");
     ports
         .iter()
         .find(|p| p.channel.as_deref().is_some_and(|c| names.contains(&c)))
+        .or_else(|| ports.iter().find(|p| p.channel.as_deref() == Some(aux.as_str())))
         .or_else(|| ports.get(ch as usize))
         .copied()
 }
@@ -351,8 +357,8 @@ pub fn reconcile(g: &Graph, patch: &Patch) -> Plan {
     for (&id, l) in &g.links {
         let pair = (l.out_port, l.in_port);
         let on_stream = managed_ports.contains(&l.out_port) || managed_ports.contains(&l.in_port);
-        // device -> device: any non-stream audio nodes, monitors and our virtual in/out included
-        let is_dev = |id: &u32| g.nodes.get(id).is_some_and(|n| n.is_sink() || n.is_source());
+        // device -> device: any non-stream audio nodes, monitors, our virtual in/out and mod nodes included
+        let is_dev = |id: &u32| g.nodes.get(id).is_some_and(|n| n.is_sink() || n.is_source() || n.is_apricott_dsp());
         let dev_to_dev = is_dev(&l.out_node) && is_dev(&l.in_node);
         if desired.contains(&pair) {
             existing.insert(pair);
@@ -456,6 +462,67 @@ mod tests {
     // links to create on discord's ports (51, 52)
     fn dc(p: &Plan) -> Vec<(u32, u32)> {
         p.create.iter().filter(|(_, i)| *i == 51 || *i == 52).copied().collect()
+    }
+
+    // a mod node (outputs AUX0/AUX1 made in reverse order, one input) and its links
+    fn with_mod() -> Graph {
+        let mut g = sample();
+        node(&mut g, 60, crate::graph::DSP_CLASS, "apricott_mod_7", None);
+        port(&mut g, 63, 60, "out", "AUX1");
+        port(&mut g, 62, 60, "out", "AUX0");
+        port(&mut g, 61, 60, "in", "AUX0");
+        g
+    }
+
+    #[test]
+    fn mod_nodes_link_like_devices_by_aux_channel() {
+        let mut g = with_mod();
+        let p = patch(
+            r#"
+            [[wire]]
+            from = { kind = "device", name = "apricott_mod_7", channel = 0 }
+            to = { kind = "device", name = "speakers", channel = 0 }
+            [[wire]]
+            from = { kind = "device", name = "apricott_mod_7", channel = 1 }
+            to = { kind = "device", name = "speakers", channel = 1 }
+            [[wire]]
+            from = { kind = "device", name = "mic", channel = 0 }
+            to = { kind = "device", name = "apricott_mod_7", channel = 0 }
+            "#,
+        );
+        assert!(g.nodes[&60].is_apricott_dsp() && g.nodes[&60].is_apricott_virtual());
+        let on_mod = |p: &Plan| -> Vec<(u32, u32)> { p.create.iter().filter(|(o, i)| (61..=63).contains(o) || (61..=63).contains(i)).copied().collect() };
+        assert_eq!(on_mod(&reconcile(&g, &p)), vec![(41, 61), (62, 21), (63, 22)]);
+
+        // links already there stay; links the patch no longer wants go, in and out
+        link(&mut g, 100, 62, 21);
+        link(&mut g, 101, 63, 22);
+        link(&mut g, 102, 41, 61);
+        link(&mut g, 103, 62, 31);
+        assert!(on_mod(&reconcile(&g, &p)).is_empty());
+        assert_eq!(reconcile(&g, &p).remove, vec![103]);
+        let none = patch("");
+        let mut gone = reconcile(&g, &none).remove;
+        gone.sort();
+        assert_eq!(gone, vec![100, 101, 102, 103]);
+    }
+
+    #[test]
+    fn app_to_mod_node_input() {
+        let g = with_mod();
+        let p = patch(
+            r#"
+            [[wire]]
+            from = { kind = "app", name = "firefox", channel = 0 }
+            to = { kind = "device", name = "apricott_mod_7", channel = 0 }
+            "#,
+        );
+        assert_eq!(ff(&reconcile(&g, &p)), vec![(11, 61)]);
+        // the mod host is restarting: the node is gone, firefox falls back instead of hanging
+        let mut g = sample();
+        g.default_sink = Some("speakers".into());
+        let plan = reconcile(&g, &p);
+        assert_eq!(plan.fallback, vec![(10, 20)]);
     }
 
     #[test]
@@ -814,5 +881,23 @@ mod tests {
         // playback streams are never monitor captures
         g.requested.insert(10, "speakers".into());
         assert!(monitor_capture_target(&g, &g.nodes[&10]).is_none());
+    }
+
+    #[test]
+    fn pro_audio_cards_keep_their_channels() {
+        // AUX ports in order: the same port as picking by index
+        let mut g = Graph::default();
+        node(&mut g, 70, "Audio/Sink", "pro", None);
+        for ch in 0..4 {
+            port(&mut g, 71 + ch, 70, "in", &format!("AUX{ch}"));
+        }
+        let ports = g.ports_of(70, "in");
+        for ch in 0..4u8 {
+            assert_eq!(channel_port(&ports, ch).map(|p| p.id), Some(ports[ch as usize].id));
+        }
+        // names win over position, and a mono port takes every channel
+        let g = sample();
+        assert_eq!(channel_port(&g.ports_of(20, "in"), 1).map(|p| p.id), Some(22));
+        assert_eq!(channel_port(&g.out_ports(40), 1).map(|p| p.id), Some(41));
     }
 }

@@ -1,0 +1,261 @@
+modkit = 1
+
+[mod]
+id = "test.every-block"
+title = "Every Block"
+version = "1.0.0"
+author = "Test"
+
+[[params]]
+id = "a"
+min = 0.0
+max = 1.0
+
+[[params]]
+id = "w"
+choices = ["A", "B", "C", "D", "E", "F"]
+
+[[params]]
+id = "t"
+toggle = true
+
+[[jacks]]
+id = 1
+dir = "in"
+x = 20
+y = 200
+
+[[jacks]]
+id = 2
+dir = "in"
+x = 40
+y = 200
+
+[[jacks]]
+id = 3
+dir = "out"
+x = 60
+y = 200
+
+[[jacks]]
+id = 4
+dir = "out"
+x = 80
+y = 200
+
+[dsp]
+[[dsp.blocks]]
+id = "osc"
+type = "tone"
+bind = { wave = "w", on = "t" }
+
+[[dsp.blocks]]
+id = "osc2"
+type = "tone"
+value = { wave = 2, freq = 220.0 }
+
+[[dsp.blocks]]
+id = "mx"
+type = "mix"
+set = { inputs = 3 }
+
+[[dsp.blocks]]
+id = "f"
+type = "biquad"
+bind = { freq = "a" }
+
+[[dsp.blocks]]
+id = "d"
+type = "delay"
+set = { max_ms = 2000 }
+bind = { mix = "a" }
+
+[[dsp.blocks]]
+id = "g"
+type = "gain"
+bind = { mute = "t" }
+
+[[dsp.blocks]]
+id = "p"
+type = "pan"
+bind = { pan = "a" }
+
+[[dsp.blocks]]
+id = "x"
+type = "xfade"
+bind = { pos = "a" }
+
+[[dsp.blocks]]
+id = "s"
+type = "switch"
+bind = { select = "t" }
+
+[[dsp.blocks]]
+id = "sp"
+type = "split"
+set = { outputs = 3 }
+
+[[dsp.blocks]]
+id = "m"
+type = "meter"
+
+[[dsp.blocks]]
+id = "inv"
+type = "gain"
+bind = { invert = "t" }
+
+[[dsp.blocks]]
+id = "v"
+type = "vca"
+bind = { depth = "a" }
+
+[[dsp.blocks]]
+id = "e"
+type = "env"
+bind = { attack_ms = "a" }
+
+[[dsp.blocks]]
+id = "dy"
+type = "dynamics"
+bind = { sidechain = "t" }
+
+[[dsp.blocks]]
+id = "gt"
+type = "dynamics"
+value = { mode = 3 }
+
+[[dsp.blocks]]
+id = "tpl"
+type = "dynamics"
+value = { mode = 1, threshold = -6.0, true_peak = 1, link = 1 }
+
+[[dsp.blocks]]
+id = "tpc"
+type = "dynamics"
+value = { mode = 0, threshold = -20.0, true_peak = 1 }
+
+[[dsp.blocks]]
+id = "ck"
+type = "clock"
+value = { bpm = 600.0 }
+
+[[dsp.blocks]]
+id = "lf"
+type = "lfo"
+value = { rate = 5.0 }
+
+[[dsp.blocks]]
+id = "en"
+type = "ad"
+
+[[dsp.wires]]
+from = "osc.out"
+to = ["mx.in1", "x.a"]
+
+[[dsp.wires]]
+from = "osc2.out"
+to = ["mx.in2", "s.a"]
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["mx.in3", "x.b", "s.b"]
+
+[[dsp.wires]]
+from = "mx.out"
+to = "f.in"
+
+[[dsp.wires]]
+from = "f.out"
+to = "d.in"
+
+[[dsp.wires]]
+from = "d.out"
+to = "g.in"
+
+[[dsp.wires]]
+from = "g.out"
+to = "sp.in"
+
+[[dsp.wires]]
+from = "sp.out1"
+to = ["p.in", "m.in"]
+
+[[dsp.wires]]
+from = "p.l"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "x.out"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "s.out"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["inv.in", "v.in", "e.in", "dy.in", "gt.in", "en.in"]
+
+[[dsp.wires]]
+from = "lf.out"
+to = "v.cv"
+
+[[dsp.wires]]
+from = "e.out"
+to = "dy.side"
+
+[[dsp.wires]]
+from = "ck.bar"
+to = "en.trig"
+
+[[dsp.wires]]
+from = "ck.other"
+to = "en.trig"
+
+[[dsp.wires]]
+from = "inv.out"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "v.out"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "dy.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "dy.gain"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "gt.out"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "en.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "en.env"
+to = "jack.4"
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["tpl.in", "tpc.in"]
+
+[[dsp.wires]]
+from = "jack.2"
+to = "tpl.side"
+
+[[dsp.wires]]
+from = "tpl.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "tpc.out"
+to = "jack.4"

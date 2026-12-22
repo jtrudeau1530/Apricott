@@ -1,0 +1,189 @@
+modkit = 1
+
+[mod]
+id = "apricott.noise-gate"
+title = "Noise Gate"
+version = "1.0.0"
+author = "Apricott"
+description = "Turns quiet parts down: opens above the threshold, closes 3 dB under it after the hold time."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "THR {threshold}"
+
+[[params]]
+id = "threshold"
+label = "Threshold"
+min = -80.0
+max = 0.0
+default = -50.0
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "range"
+label = "Range"
+min = -80.0
+max = 0.0
+default = -30.0
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "attack"
+label = "Attack"
+min = 0.1
+max = 50.0
+default = 1.0
+curve = "log"
+unit = "ms"
+digits = 1
+
+[[params]]
+id = "release"
+label = "Release"
+min = 10.0
+max = 2000.0
+default = 150.0
+curve = "log"
+unit = "ms"
+digits = 0
+
+# stays open this long after the level drops, so word ends and breaths aren't cut
+[[params]]
+id = "hold"
+label = "Hold"
+min = 0.0
+max = 500.0
+default = 100.0
+step = 5.0
+unit = "ms"
+digits = 0
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "THRESH"
+dir = "in"
+signal = "control"
+x = 72
+y = 176
+on = { param = "threshold" }
+
+[[controls]]
+id = "threshold-knob"
+kind = "knob"
+param = "threshold"
+label = "THRESH"
+x = 32
+y = 76
+size = 32
+
+[[controls]]
+id = "range-knob"
+kind = "knob"
+param = "range"
+label = "RANGE"
+x = 72
+y = 76
+size = 32
+
+[[controls]]
+id = "hold-knob"
+kind = "knob"
+param = "hold"
+label = "HOLD"
+x = 112
+y = 76
+size = 32
+
+[[controls]]
+id = "attack-knob"
+kind = "knob"
+param = "attack"
+label = "ATTACK"
+x = 40
+y = 136
+size = 32
+
+[[controls]]
+id = "release-knob"
+kind = "knob"
+param = "release"
+label = "RELEASE"
+x = 88
+y = 136
+size = 32
+
+[[controls]]
+id = "open-led"
+kind = "led"
+source = "left.open"
+label = "OPEN"
+x = 124
+y = 136
+
+[dsp]
+# both sides open and close together, on the louder of L and R
+[[dsp.blocks]]
+id = "left"
+type = "dynamics"
+value = { mode = 3.0, link = 1 }
+bind = { threshold = "threshold", range = "range", attack_ms = "attack", release_ms = "release", hold_ms = "hold" }
+
+[[dsp.blocks]]
+id = "right"
+type = "dynamics"
+value = { mode = 3.0, link = 1 }
+bind = { threshold = "threshold", range = "range", attack_ms = "attack", release_ms = "release", hold_ms = "hold" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["left.in", "right.side"]
+
+[[dsp.wires]]
+from = "jack.2"
+to = ["right.in", "left.side"]
+
+[[dsp.wires]]
+from = "left.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "right.out"
+to = "jack.4"

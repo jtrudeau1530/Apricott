@@ -21,6 +21,8 @@ While the Apricott service is running, WirePlumber hands app-stream routing over
 
 Modules so far include hardware and virtual I/O, app sources and sinks, splitters, mixers, amplifiers, A/B Selectors, A/B Switches, Key Gates, Control Boards, Hotkey Detectors, Composite Controllers and Stream Deck + handlers.
 
+Mods are extra modules you can add. Apricott's own mods bring effects and tools like a compressor, limiter, noise gate, ducker, EQ, filter, echo, sync delay, file player, recorder and metronome. They're a separate download on the [download page](https://getapricott.net/download.php).
+
 ## Requirements
 
 - Linux with PipeWire 1.4.2 or newer and WirePlumber 0.5 or newer, running a systemd user session. That's Arch (and Arch-based distros), current Fedora, Debian 13, Ubuntu 25.10 and Ubuntu 26.04. Ubuntu 24.04 and Mint 22 ship an older PipeWire, so they aren't supported yet.
@@ -33,12 +35,16 @@ Modules so far include hardware and virtual I/O, app sources and sinks, splitter
 Grab the latest release from the [download page](https://getapricott.net/download.php), then:
 
 ```sh
-tar xf apricott-0.2.2-x86_64-linux.tar.gz
-cd apricott-0.2.2-x86_64-linux
+tar xf apricott-0.3.0-x86_64-linux.tar.gz
+cd apricott-0.3.0-x86_64-linux
 ./install.sh
 ```
 
 Then open Apricott from your app menu. Apricott is always free; if you love it, [donations are welcome](https://getapricott.net/download.php). Your racks are saved in `~/.local/share/apricott/profiles`.
+
+The mods are on the same page. Unpack that download, run its `install.sh`, then restart Apricott (`systemctl --user restart apricott`) and reopen its window.
+
+The release package checks getapricott.net about once a day for a new version and asks before installing it. You can turn that off in Settings.
 
 To remove it, run `~/.local/opt/apricott/uninstall.sh`. It puts your audio back to normal PipeWire/WirePlumber routing.
 
@@ -49,10 +55,12 @@ The full install guide, including the Stream Deck setup and troubleshooting, is 
 You'll need a Rust toolchain, `pkg-config`, `clang`/`libclang`, a C and C++17 compiler, and the development headers for PipeWire (including libspa), ALSA and udev. On Debian/Ubuntu that's roughly `build-essential clang pkg-config libpipewire-0.3-dev libspa-0.2-dev libasound2-dev libudev-dev`.
 
 ```sh
-cargo build --release -p apricott-service -p apricott-gui
+cargo build --release -p apricott-service -p apricott-gui -p apricott-modhost
 ```
 
-Make sure you name both packages, since a plain `cargo build --release` only builds the GUI.
+Make sure you name all three packages, since a plain `cargo build --release` only builds the GUI.
+
+To get Apricott's own mods, copy the `mods/apricott.*` folders into `~/.local/share/apricott/mods`.
 
 ## What's next?
 
@@ -66,4 +74,4 @@ Please reach out with any bugs or suggestions. Open an issue here, or email me a
 
 ## License
 
-Apricott is free and open source under the [GPL-3.0](LICENSE). The module format and example modules are [MIT](LICENSE-MODULES), so go ahead and make and share your own modules (the modules and artwork that ship with Apricott fall under the main license). Third-party stuff keeps its own licenses (see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)).
+Apricott is free and open source under the [GPL-3.0](LICENSE). The module and mod formats and example modules are [MIT](LICENSE-MODULES), so go ahead and make and share your own (the modules, mods and artwork that ship with Apricott fall under the main license). Third-party stuff keeps its own licenses (see [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES)).

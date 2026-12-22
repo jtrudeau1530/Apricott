@@ -1,0 +1,177 @@
+modkit = 1
+
+[mod]
+id = "apricott.mic-strip"
+title = "Mic Strip"
+version = "1.0.0"
+author = "Apricott"
+description = "For one microphone: low cut, trim, mute and a level meter. Mono in, both sides out."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "TRIM {trim}"
+
+[[params]]
+id = "cut"
+label = "Low cut"
+toggle = true
+default = 1
+
+[[params]]
+id = "cut_freq"
+label = "Low cut frequency"
+min = 20.0
+max = 300.0
+default = 80.0
+curve = "log"
+unit = "Hz"
+digits = 0
+
+[[params]]
+id = "trim"
+label = "Trim"
+min = -24.0
+max = 24.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "mute"
+label = "Mute"
+toggle = true
+default = 0
+
+[[jacks]]
+id = 1
+label = "IN"
+dir = "in"
+signal = "audio"
+x = 32
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[jacks]]
+id = 9
+label = "MUTE"
+dir = "in"
+signal = "control"
+x = 40
+y = 176
+on = { hold = "mute" }
+
+[[jacks]]
+id = 10
+label = "TRIM"
+dir = "in"
+signal = "control"
+x = 104
+y = 176
+on = { param = "trim" }
+
+[[controls]]
+id = "cut-knob"
+kind = "knob"
+param = "cut_freq"
+label = "LOW CUT"
+x = 36
+y = 76
+size = 32
+
+[[controls]]
+id = "trim-knob"
+kind = "knob"
+param = "trim"
+label = "TRIM"
+x = 84
+y = 76
+size = 32
+
+[[controls]]
+id = "meter"
+kind = "meter"
+source = "meter.level"
+segments = 12
+x = 118
+y = 44
+w = 12
+h = 72
+
+[[controls]]
+id = "cut-btn"
+kind = "button"
+param = "cut"
+label = "CUT"
+x = 16
+y = 128
+w = 52
+h = 16
+
+[[controls]]
+id = "mute-btn"
+kind = "button"
+param = "mute"
+red = true
+label = "MUTE"
+x = 76
+y = 128
+w = 52
+h = 16
+
+[dsp]
+[[dsp.blocks]]
+id = "hp"
+type = "biquad"
+value = { mode = 1, q = 0.707 }
+bind = { freq = "cut_freq" }
+
+# a = straight through, b = low cut
+[[dsp.blocks]]
+id = "cut"
+type = "switch"
+bind = { select = "cut" }
+
+[[dsp.blocks]]
+id = "trim"
+type = "gain"
+bind = { gain_db = "trim", mute = "mute" }
+
+[[dsp.blocks]]
+id = "meter"
+type = "meter"
+
+[[dsp.wires]]
+from = "jack.1"
+to = ["hp.in", "cut.a"]
+
+[[dsp.wires]]
+from = "hp.out"
+to = "cut.b"
+
+[[dsp.wires]]
+from = "cut.out"
+to = "trim.in"
+
+[[dsp.wires]]
+from = "trim.out"
+to = ["jack.3", "jack.4", "meter.in"]

@@ -124,21 +124,25 @@ impl CablePhysics {
         }
     }
 
-    /// Lay the nodes out between two endpoints with a parabolic sag.
-    pub fn initialize_between(&mut self, start: Pos2, end: Pos2, tweaks: &CableTweaks) {
+    /// Lay the nodes out between two endpoints, hanging in a parabola as long as the cable.
+    pub fn initialize_between(&mut self, start: Pos2, end: Pos2, scale: f32, tweaks: &CableTweaks) {
         let n = tweaks.segment_count + 1;
-        self.nodes.clear();
-        self.prev_nodes.clear();
-
-        let base_sag = 30.0 * self.variation.sag_variation;
-
-        for i in 0..n {
+        // the sag takes up all the slack, so the cable hangs instead of
+        // buckling sideways when the length is first enforced
+        let total = self.rest_total(start, end, scale, tweaks);
+        let at = |sag: f32, i: usize| {
             let t = i as f32 / (n - 1) as f32;
-            let sag = base_sag * 4.0 * t * (1.0 - t);
-            let pos = start + (end - start) * t + Vec2::new(0.0, sag);
-            self.nodes.push(pos);
-            self.prev_nodes.push(pos);
+            start + (end - start) * t + Vec2::new(0.0, sag * 4.0 * t * (1.0 - t))
+        };
+        let len = |sag: f32| (1..n).map(|i| at(sag, i - 1).distance(at(sag, i))).sum::<f32>();
+        let (mut lo, mut hi) = (0.0, total);
+        for _ in 0..40 {
+            let mid = (lo + hi) * 0.5;
+            if len(mid) < total { lo = mid } else { hi = mid }
         }
+
+        self.nodes = (0..n).map(|i| at(lo, i)).collect();
+        self.prev_nodes = self.nodes.clone();
 
         // rest offsets start from the sag shape
         self.rest_offsets.clear();
@@ -150,6 +154,14 @@ impl CablePhysics {
         self.initialized = true;
     }
 
+    // a bit of slack, but never shorter than the base length
+    fn rest_total(&self, start: Pos2, end: Pos2, scale: f32, tweaks: &CableTweaks) -> f32 {
+        let slack_len = (end - start).length() * tweaks.slack_factor;
+        let min_total = tweaks.base_segment_rest_len * scale * tweaks.segment_count as f32
+            * self.variation.length_variation;
+        slack_len.max(min_total)
+    }
+
     fn midpoint(&self, i: usize) -> Pos2 {
         ((self.nodes[i - 1].to_vec2() + self.nodes[i + 1].to_vec2()) * 0.5).to_pos2()
     }
@@ -157,7 +169,7 @@ impl CablePhysics {
     /// Ends are pinned to `start` and `end`.
     pub fn step(&mut self, start: Pos2, end: Pos2, dt: f32, scale: f32, tweaks: &CableTweaks) {
         if !self.initialized {
-            self.initialize_between(start, end, tweaks);
+            self.initialize_between(start, end, scale, tweaks);
             return;
         }
 
@@ -176,7 +188,7 @@ impl CablePhysics {
         let start_jump = (self.nodes[0] - start).length();
         let end_jump = (self.nodes[n - 1] - end).length();
         if start_jump > jump_threshold || end_jump > jump_threshold {
-            self.initialize_between(start, end, tweaks);
+            self.initialize_between(start, end, scale, tweaks);
             return;
         }
 
@@ -193,13 +205,7 @@ impl CablePhysics {
         self.prev_nodes[n - 1] = self.nodes[n - 1];
         self.nodes[n - 1] = end;
 
-        // a bit of slack, but never shorter than the base length
-        let endpoint_dist = (end - start).length();
-        let slack_len = endpoint_dist * tweaks.slack_factor;
-        let min_total = tweaks.base_segment_rest_len * scale * tweaks.segment_count as f32
-            * self.variation.length_variation;
-        let total_rest = slack_len.max(min_total);
-        let rest_len = total_rest / tweaks.segment_count as f32;
+        let rest_len = self.rest_total(start, end, scale, tweaks) / tweaks.segment_count as f32;
 
         for _ in 0..tweaks.constraint_iterations {
             // distance
@@ -377,4 +383,34 @@ pub fn catmull_rom_to_beziers(nodes: &[Pos2]) -> Vec<[Pos2; 4]> {
     }
 
     segments
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // every inner node at or below the line between its neighbours: one hang, no zig-zag
+    fn hangs(p: &CablePhysics) -> bool {
+        (1..p.nodes.len() - 1).all(|i| p.nodes[i].y >= p.midpoint(i).y - 0.5)
+    }
+
+    #[test]
+    fn cables_hang_from_level_jacks() {
+        let tweaks = CableTweaks { gravity: 0.0, ..CableTweaks::default() };
+        let scale = 2.4;
+        // next module, a few modules on, and a module far off the screen, a bit higher
+        for (span, rise) in [(230.0, 0.0), (1500.0, 0.0), (18691.0, 290.0)] {
+            for seed in 0..4 {
+                let mut p = CablePhysics::new(seed);
+                let (a, b) = (Pos2::new(0.0, 0.0), Pos2::new(span, -rise));
+                for frame in 0..600 {
+                    p.step(a, b, 1.0 / 60.0, scale, &tweaks);
+                    assert!(hangs(&p), "span {span} seed {seed} frame {frame}: {:?}", p.nodes);
+                }
+                // leaves the jack heading down, not flat across the next jack along
+                let d = p.nodes[1] - a;
+                assert!(d.y.atan2(d.x).to_degrees() > 20.0, "span {span} seed {seed}: {:?}", p.nodes);
+            }
+        }
+    }
 }

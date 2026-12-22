@@ -85,17 +85,10 @@ fn db_to_pos(db: f32) -> f32 {
     control::db_to_pos(Some(db))
 }
 
-fn cap_rect(l: &StripLayout, level: f32, scale: f32) -> Rect {
-    let y = l.track[1].y + (l.track[0].y - l.track[1].y) * level.clamp(0.0, 1.0);
-    Rect::from_center_size(Pos2::new(l.track[0].x, y), Vec2::new(26.0, 12.0) * scale)
-}
-
 // slot, dB scale and fader cap
 fn paint_slider(p: &egui::Painter, l: &StripLayout, level: f32, locked: bool, scale: f32, tint: Color32) {
     let t = |c| panel::tinted(c, tint);
     let [top, bot] = l.track;
-    let slot = Rect::from_min_max(Pos2::new(top.x - 2.0 * scale, top.y - 4.0 * scale), Pos2::new(top.x + 2.0 * scale, bot.y + 4.0 * scale));
-    art::draw9(p, "fader/slot", slot, scale, [0.0, 2.0, 0.0, 2.0], tint);
     let y_of = |pos: f32| bot.y + (top.y - bot.y) * pos;
     for (db, label) in [(12.0, "+12"), (9.0, "+9"), (6.0, "+6"), (3.0, "+3"), (0.0, "0"), (-5.0, "-5"), (-10.0, "-10"), (-15.0, "-15"), (-20.0, "-20"), (-30.0, "-30"), (-40.0, "-40"), (-50.0, "-50")] {
         let y = y_of(db_to_pos(db));
@@ -105,8 +98,7 @@ fn paint_slider(p: &egui::Painter, l: &StripLayout, level: f32, locked: bool, sc
         p.text(Pos2::new(top.x - 15.0 * scale, y), egui::Align2::RIGHT_CENTER, label, egui::FontId::proportional(5.0 * scale), t(Color32::from_gray(170)));
     }
     p.text(Pos2::new(top.x - 15.0 * scale, bot.y), egui::Align2::RIGHT_CENTER, "-inf", egui::FontId::proportional(5.0 * scale), t(Color32::from_gray(170)));
-    let cap = cap_rect(l, level, scale);
-    art::draw(p, if locked { "fader/cap-locked" } else { "fader/cap" }, cap, tint);
+    panel::draw_fader(p, l.track, level, "fader/slot", if locked { "fader/cap-locked" } else { "fader/cap" }, scale, tint);
 }
 
 // static parts of a strip, also used for the preview

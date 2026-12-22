@@ -1,10 +1,11 @@
 [package]
 name = "apricott-service"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 
 [dependencies]
 apricott-common = { path = "../apricott-common" }
+apricott-mod = { path = "../apricott-mod", optional = true }
 apricott-sm = { path = "../apricott-sm" }
 pipewire = "0.9"
 zbus = "4"
@@ -24,3 +25,13 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 imageproc = { version = "0.27", default-features = false, features = ["text"] }
 ab_glyph = "0.2"
 libc = "0.2"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+aws-lc-rs = "1"
+
+[features]
+default = ["mods"]
+# custom modules from mod packages
+mods = ["dep:apricott-mod"]
+
+[dev-dependencies]
+tempfile = "3"

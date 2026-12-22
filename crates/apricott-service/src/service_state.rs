@@ -4,11 +4,11 @@ use slotmap::SlotMap;
 
 use apricott_common::cable::Cable;
 use apricott_common::id::{CableId, JackId, ModuleId};
-use apricott_common::ipc::{IpcCable, IpcJack, IpcModule, ServerMessage};
+use apricott_common::ipc::{ClockStatus, IpcCable, IpcJack, IpcModule, ServerMessage};
 use apricott_common::jack::JackKind;
 use apricott_common::jack::SignalKind;
 use apricott_common::module::{free_pos_sized, new_uid, overlaps_sized, AudioKind, ModuleInstance, ModuleType};
-use apricott_common::profile::Profile;
+use apricott_common::profile::{Profile, ProfileCable, ProfileModule};
 
 use crate::engine::alsa_device;
 use crate::engine::command::EngineCommand;
@@ -52,6 +52,8 @@ pub struct ServiceState {
     pub input_ports: Vec<apricott_common::ipc::DevicePorts>,
     /// Routing notices shown in the GUI.
     pub notices: Vec<String>,
+    /// Audio clock setting ("off", "auto", an output) and what the session made of it.
+    pub clock: ClockStatus,
     /// Switch modules currently on / in state B (by uid).
     pub switches_on: std::collections::BTreeSet<u64>,
     /// Serials of chosen Stream Deck + units that are connected.
@@ -81,6 +83,30 @@ pub struct ServiceState {
     pub pipewire_mode: bool,
     /// See Profile::default_patch_added.
     pub default_patch_added: bool,
+    /// Modules of mods that aren't installed, and their cables: saved back
+    /// unchanged so the rack gets them again once the mod is there.
+    pub kept: Vec<ProfileModule>,
+    pub kept_cables: Vec<ProfileCable>,
+    /// Cables the last loaded rack lost because their mod no longer has the jack.
+    pub lost_cables: Vec<String>,
+    /// Live status of mod modules from the mod host, by uid.
+    #[cfg(feature = "mods")]
+    pub mod_status: HashMap<u64, std::collections::BTreeMap<String, apricott_common::ipc::ModValue>>,
+    /// Signals on mod control outputs, from their status.
+    #[cfg(feature = "mods")]
+    pub mod_signals: HashMap<(u64, u8), crate::control::Signal>,
+    /// Control signals arriving at mod modules this tick, and which inputs have a cable.
+    #[cfg(feature = "mods")]
+    pub mod_ctl_inputs: HashMap<(u64, u8), crate::control::Signal>,
+    #[cfg(feature = "mods")]
+    pub mod_ctl_plugged: HashSet<(u64, u8)>,
+    /// Transport actions from GUIs, for the mod host.
+    #[cfg(feature = "mods")]
+    pub mod_actions: Vec<(u64, String)>,
+    /// The updater's last status, for GUIs that connect.
+    pub update: apricott_common::update::UpdateStatus,
+    /// GUI requests for the updater, passed on by the main loop.
+    pub update_requests: Vec<crate::updater::Request>,
 }
 
 // Seconds after the last change before the profile is saved. Short so a
@@ -113,6 +139,7 @@ impl ServiceState {
             apps: Vec::new(),
             input_ports: Vec::new(),
             notices: Vec::new(),
+            clock: ClockStatus { pin: load_clock_pin(), ..Default::default() },
             offline: Vec::new(),
             switches_on: Default::default(),
             detectors_on: Default::default(),
@@ -129,7 +156,28 @@ impl ServiceState {
             data_sent_at: None,
             pipewire_mode: false,
             default_patch_added: false,
+            kept: Vec::new(),
+            kept_cables: Vec::new(),
+            lost_cables: Vec::new(),
+            #[cfg(feature = "mods")]
+            mod_status: HashMap::new(),
+            #[cfg(feature = "mods")]
+            mod_signals: HashMap::new(),
+            #[cfg(feature = "mods")]
+            mod_ctl_inputs: HashMap::new(),
+            #[cfg(feature = "mods")]
+            mod_ctl_plugged: HashSet::new(),
+            #[cfg(feature = "mods")]
+            mod_actions: Vec::new(),
+            update: Default::default(),
+            update_requests: Vec::new(),
         }
+    }
+
+    /// Every mod module's status, for a GUI that just got the full state.
+    #[cfg(feature = "mods")]
+    pub fn mod_status_message(&self) -> ServerMessage {
+        ServerMessage::ModStatus { entries: self.mod_status.iter().map(|(u, s)| (*u, s.clone())).collect() }
     }
 
     /// Build the full state message to send to a newly connected GUI.
@@ -160,6 +208,7 @@ impl ServiceState {
             playback_devices: self.alsa_playback_devices.clone(),
             capture_devices: self.alsa_capture_devices.clone(),
             decor: self.decor.clone(),
+            reserved: self.kept_rects().collect(),
         }
     }
 
@@ -191,7 +240,7 @@ impl ServiceState {
         if self.module_by_uid(uid).is_some() {
             return Err(format!("module id {uid} is already used"));
         }
-        if self.modules.values().any(|m| overlaps_sized(m.pos, m.size, pos, module_type.size)) {
+        if self.taken().any(|(p, sz)| overlaps_sized(p, sz, pos, module_type.size)) {
             return Err(format!("position {pos:?} overlaps another module"));
         }
         let id = self.insert_module(&module_type, uid, pos);
@@ -318,6 +367,21 @@ impl ServiceState {
         self.pending_events.push(self.switch_states_msg());
     }
 
+    pub fn clock_state_msg(&self) -> ServerMessage {
+        ServerMessage::ClockState { status: self.clock.clone() }
+    }
+
+    /// Change the audio clock setting and save it; the session reports the result.
+    pub fn set_clock_pin(&mut self, pin: &str) {
+        let pin = apricott_sm::clock::ClockPin::parse(pin).as_str().to_string();
+        if pin.chars().any(|c| c.is_control() || c == '"' || c == '\\') || pin == self.clock.pin {
+            return;
+        }
+        self.clock.pin = pin;
+        apricott_common::profile::write_setting(CLOCK_FILE, &format!("pin = \"{}\"\n", self.clock.pin));
+        self.routing_dirty = true;
+    }
+
     /// Lights for the GUI: switches on or in B, and Hotkey Detectors on.
     pub fn switch_states_msg(&self) -> ServerMessage {
         ServerMessage::SwitchStates { on: self.switches_on.union(&self.detectors_on).copied().collect() }
@@ -378,6 +442,9 @@ impl ServiceState {
                     return Err(format!("moved modules would overlap at {:?}", a.1));
                 }
             }
+            if a.2 && self.kept_rects().any(|(p, sz)| overlaps_sized(p, sz, a.1, a.3)) {
+                return Err(format!("position {:?} overlaps another module", a.1));
+            }
         }
         let moved = layout.iter().any(|(id, pos, _, _)| self.modules[*id].pos != *pos);
         if !moved && decor.as_ref().is_none_or(|d| *d == self.decor) {
@@ -403,7 +470,8 @@ impl ServiceState {
     pub fn move_module_to(&mut self, uid: u64, pos: [i32; 2]) -> Result<(), String> {
         let id = self.module_by_uid(uid).ok_or(format!("no module {uid}"))?;
         let size = self.modules[id].size;
-        if self.modules.iter().any(|(mid, m)| mid != id && overlaps_sized(m.pos, m.size, pos, size)) {
+        let others = self.modules.iter().filter(|(mid, _)| *mid != id).map(|(_, m)| (m.pos, m.size));
+        if others.chain(self.kept_rects()).any(|(p, sz)| overlaps_sized(p, sz, pos, size)) {
             return Err(format!("position {pos:?} overlaps another module"));
         }
         if let Some(m) = self.modules.get_mut(id) {
@@ -518,6 +586,9 @@ impl ServiceState {
         self.profile_name = String::new();
         self.dirty = false;
         self.default_patch_added = false;
+        self.kept.clear();
+        self.kept_cables.clear();
+        self.lost_cables.clear();
         self.notify_engine();
     }
 
@@ -576,6 +647,9 @@ impl ServiceState {
         self.jacks.retain(|_, j| self.modules.contains_key(j.module_id));
         let mut by_uid: HashMap<_, _> = self.modules.iter().map(|(id, m)| (m.uid, id)).collect();
         let mut missing = Vec::new();
+        let kept_before: Vec<u64> = self.kept.iter().map(Profile::module_uid).collect();
+        self.kept.clear();
+        self.kept_cables.clear();
         for pm in &profile.modules {
             let uid = Profile::module_uid(pm);
             let id = if let Some(id) = by_uid.get(&uid) {
@@ -585,6 +659,11 @@ impl ServiceState {
                 by_uid.insert(uid, id);
                 routing_changed = true;
                 id
+            } else if pm.type_name.starts_with(MOD_PREFIX) {
+                // a mod that isn't installed: keep it for the next save; a bad saved size is dropped
+                let size = pm.size.filter(|s| apricott_common::module::size_ok(*s));
+                self.kept.push(ProfileModule { uid: Some(uid), pos: Some(profile.module_pos(pm)), size, ..pm.clone() });
+                continue;
             } else {
                 if !missing.contains(&pm.type_name) {
                     missing.push(pm.type_name.clone());
@@ -603,7 +682,18 @@ impl ServiceState {
             m.device_port = port;
         }
 
+        let kept_uids: HashSet<u64> = self.kept.iter().map(Profile::module_uid).collect();
+        routing_changed |= kept_before != self.kept.iter().map(Profile::module_uid).collect::<Vec<_>>();
+        let present: HashSet<u64> = kept_uids.iter().copied().chain(self.modules.values().map(|m| m.uid)).collect();
+        for pc in &profile.cables {
+            let (fu, tu) = Profile::cable_uids(pc);
+            if (kept_uids.contains(&fu) || kept_uids.contains(&tu)) && present.contains(&fu) && present.contains(&tu) {
+                self.kept_cables.push(ProfileCable { from_uid: Some(fu), to_uid: Some(tu), ..pc.clone() });
+            }
+        }
+
         let jacks: HashMap<_, _> = self.modules.values().flat_map(|m| m.jacks.iter().map(move |j| ((m.uid, j.jack_id_num), j.id))).collect();
+        self.lost_cables = self.lost_cable_notices(profile, &jacks);
         let mut occupied = HashSet::new();
         let mut wanted = HashMap::new();
         for pc in &profile.cables {
@@ -675,7 +765,7 @@ impl ServiceState {
                 [pos[0], pos[1] - ds[1] - g],
                 [pos[0], pos[1] + size[1] + g],
             ];
-            let free = |p: &[i32; 2]| !self.modules.values().any(|m| overlaps_sized(m.pos, m.size, *p, ds));
+            let free = |p: &[i32; 2]| !self.taken().any(|(q, sz)| overlaps_sized(q, sz, *p, ds));
             let at = tries.iter().copied().find(free).unwrap_or_else(|| self.free_pos_for(ds));
             let det = self.insert_module(&det_type, new_uid(), at);
             let cfg = apricott_common::control::HotkeyConfig { combo: combo.clone(), hold: *hold, decay_ms: 0.0, fade_ms: 0.0 };
@@ -761,15 +851,33 @@ impl ServiceState {
 
     /// Drain pending events for broadcast.
     pub fn take_events(&mut self) -> Vec<ServerMessage> {
-        std::mem::take(&mut self.pending_events)
+        let events = std::mem::take(&mut self.pending_events);
+        // a full state doesn't carry mod status: send all of it right after
+        #[cfg(feature = "mods")]
+        if events.iter().any(|e| matches!(e, ServerMessage::FullState { .. })) {
+            let mut events = events;
+            events.push(self.mod_status_message());
+            return events;
+        }
+        events
     }
 
     // ---- internal helpers ----
 
     // First free canvas spot.
     fn free_pos_for(&self, size: [i32; 2]) -> [i32; 2] {
-        let taken: Vec<([i32; 2], [i32; 2])> = self.modules.values().map(|m| (m.pos, m.size)).collect();
+        let taken: Vec<([i32; 2], [i32; 2])> = self.taken().collect();
         free_pos_sized(&taken, size)
+    }
+
+    // Space modules of missing mods hold: their saved size, else a standard module's.
+    fn kept_rects(&self) -> impl Iterator<Item = ([i32; 2], [i32; 2])> + '_ {
+        self.kept.iter().map(|pm| (pm.pos.unwrap_or_default(), pm.size.unwrap_or_else(apricott_common::module::default_size)))
+    }
+
+    // Every module's space on the canvas, kept ones too.
+    fn taken(&self) -> impl Iterator<Item = ([i32; 2], [i32; 2])> + '_ {
+        self.modules.values().map(|m| (m.pos, m.size)).chain(self.kept_rects())
     }
 
     fn insert_module(&mut self, module_type: &ModuleType, uid: u64, pos: [i32; 2]) -> ModuleId {
@@ -831,9 +939,16 @@ impl ServiceState {
                 device_port: Some(m.device_port.clone()).filter(|p| !p.is_empty()),
                 uid: Some(m.uid),
                 pos: Some(m.pos),
+                size: m.type_name.starts_with(MOD_PREFIX).then_some(m.size),
             })
             .collect();
-        let index: HashMap<u64, usize> = mods.iter().enumerate().map(|(i, m)| (m.uid, i)).collect();
+        let mut index: HashMap<u64, usize> = mods.iter().enumerate().map(|(i, m)| (m.uid, i)).collect();
+        // kept modules go last, as they were
+        let mut modules = modules;
+        for pm in &self.kept {
+            index.insert(Profile::module_uid(pm), modules.len());
+            modules.push(ProfileModule { slot_index: modules.len(), ..pm.clone() });
+        }
 
         let mut jack_lookup: HashMap<JackId, (u64, u8)> = HashMap::new();
         for (_, module) in &self.modules {
@@ -859,6 +974,13 @@ impl ServiceState {
                 })
             })
             .collect();
+        let mut cables = cables;
+        for pc in &self.kept_cables {
+            let (fu, tu) = Profile::cable_uids(pc);
+            // the other end may have been removed since
+            let (Some(&from_slot), Some(&to_slot)) = (index.get(&fu), index.get(&tu)) else { continue };
+            cables.push(ProfileCable { from_slot, to_slot, ..pc.clone() });
+        }
 
         Profile {
             name: self.profile_name.clone(),
@@ -873,6 +995,60 @@ impl ServiceState {
         }
     }
 
+}
+
+// Type names of modules from mod packages.
+const MOD_PREFIX: &str = "mod:";
+
+impl ServiceState {
+    // "Tone Generator 2.0.0: 1 cable removed, jack 11 no longer exists", per mod
+    // module whose installed version lacks a jack the rack cables to
+    fn lost_cable_notices(&self, profile: &Profile, jacks: &HashMap<(u64, u8), JackId>) -> Vec<String> {
+        let mut lost: std::collections::BTreeMap<u64, (usize, std::collections::BTreeSet<u8>)> = Default::default();
+        for pc in &profile.cables {
+            let (fu, tu) = Profile::cable_uids(pc);
+            let mut hit = false;
+            for (uid, jack) in [(fu, pc.from_jack_id), (tu, pc.to_jack_id)] {
+                let is_mod = self.module_by_uid(uid).is_some_and(|id| self.modules[id].type_name.starts_with(MOD_PREFIX));
+                if is_mod && !jacks.contains_key(&(uid, jack)) {
+                    let e = lost.entry(uid).or_default();
+                    e.1.insert(jack);
+                    if !hit {
+                        e.0 += 1;
+                        hit = true;
+                    }
+                }
+            }
+        }
+        lost.into_iter()
+            .filter_map(|(uid, (cables, gone))| {
+                let m = &self.modules[self.module_by_uid(uid)?];
+                let name = registry::find_module_type(&m.type_name).map(|t| t.title().to_string()).unwrap_or_else(|| m.type_name.clone());
+                #[cfg(feature = "mods")]
+                let name = match apricott_mod::registry::find(&m.type_name) {
+                    Some(lm) => format!("{name} {}", lm.manifest.info.version),
+                    None => name,
+                };
+                let ids: Vec<String> = gone.iter().map(u8::to_string).collect();
+                let (jack, verb) = if gone.len() == 1 { ("jack", "exists") } else { ("jacks", "exist") };
+                let c = if cables == 1 { "1 cable".to_string() } else { format!("{cables} cables") };
+                Some(format!("{name}: {c} removed, {jack} {} no longer {verb}", ids.join(", ")))
+            })
+            .collect()
+    }
+
+    /// Notice for modules kept from mods that aren't installed.
+    pub fn kept_notice(&self) -> Option<String> {
+        if self.kept.is_empty() {
+            return None;
+        }
+        let mut ids: Vec<&str> = self.kept.iter().map(|m| m.type_name.trim_start_matches(MOD_PREFIX)).collect();
+        ids.sort();
+        ids.dedup();
+        let n = self.kept.len();
+        let what = if n == 1 { "1 module from a mod that isn't".to_string() } else { format!("{n} modules from mods that aren't") };
+        Some(format!("Rack has {what} installed: {}", ids.join(", ")))
+    }
 }
 
 // ModuleInstance -> IpcModule for the GUI.
@@ -895,6 +1071,7 @@ fn module_to_ipc(m: &ModuleInstance) -> IpcModule {
         AudioKind::AbRouter => "ab_router",
         AudioKind::StreamDeck => "stream_deck",
         AudioKind::DeckPage => "deck_page",
+        AudioKind::Mod => "mod",
     };
 
     IpcModule {
@@ -927,6 +1104,20 @@ fn module_to_ipc(m: &ModuleInstance) -> IpcModule {
     }
 }
 
+// ---- audio clock setting ----
+
+const CLOCK_FILE: &str = "clock.toml";
+
+// saved setting, "off" when there is none
+fn load_clock_pin() -> String {
+    let path = apricott_common::profile::profiles_dir().join(CLOCK_FILE);
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| t.parse::<toml::Table>().ok())
+        .and_then(|t| t.get("pin").and_then(|v| v.as_str()).map(|p| apricott_sm::clock::ClockPin::parse(p).as_str().to_string()))
+        .unwrap_or_else(|| "off".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -936,13 +1127,172 @@ mod tests {
         let modules = (0..count).map(|i| apricott_common::profile::ProfileModule {
             type_name: "Amplifier".into(), slot_index: i, uid: Some(i as u64 + 1),
             pos: Some([i as i32 * 600, 0]), device_name: Some("1.0".into()),
-            device_label: None, device_port: None,
+            device_label: None, device_port: None, size: None,
         }).collect();
         let cables = (1..count).flat_map(|i| (0..2).map(move |ch| apricott_common::profile::ProfileCable {
             from_slot: i - 1, to_slot: i, from_uid: Some(i as u64), to_uid: Some(i as u64 + 1),
             from_jack_id: 3 + ch, to_jack_id: 1 + ch, color_index: 0,
         })).collect();
         Profile { modules, cables, module_w: Some(apricott_common::module::MODULE_W), ..Default::default() }
+    }
+
+    // rack(2) plus a module of a mod that may not be installed, cabled from the second amp
+    fn rack_with_mod() -> Profile {
+        let mut p = rack(2);
+        p.modules.push(ProfileModule {
+            type_name: "mod:test.passthrough".into(), slot_index: 2, uid: Some(10), pos: Some([0, 600]),
+            device_name: Some(r#"{"modkit":1,"params":{}}"#.into()), device_label: None, device_port: None, size: None,
+        });
+        for ch in 0..2 {
+            p.cables.push(ProfileCable { from_slot: 1, to_slot: 2, from_uid: Some(2), to_uid: Some(10), from_jack_id: 3 + ch, to_jack_id: 1 + ch, color_index: 3 });
+        }
+        p
+    }
+
+    fn mod_cables(p: &Profile) -> Vec<(u64, u8, u64, u8, usize)> {
+        let mut v: Vec<_> = p.cables.iter().filter(|c| c.to_uid == Some(10) || c.from_uid == Some(10))
+            .map(|c| (c.from_uid.unwrap(), c.from_jack_id, c.to_uid.unwrap(), c.to_jack_id, c.color_index)).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn modules_of_missing_mods_are_kept() {
+        let mut s = ServiceState::new();
+        let p = rack_with_mod();
+        assert!(s.apply_profile(&p).is_empty());
+        assert_eq!((s.modules.len(), s.kept.len(), s.kept_cables.len()), (2, 1, 2));
+        assert_eq!(s.kept_notice().unwrap(), "Rack has 1 module from a mod that isn't installed: test.passthrough");
+
+        // saved back unchanged, also after an edit and an undo
+        let check = |s: &ServiceState| {
+            let saved = s.to_profile();
+            let m = saved.modules.iter().find(|m| m.uid == Some(10)).unwrap();
+            assert_eq!((m.type_name.as_str(), m.pos, m.device_name.as_deref()), ("mod:test.passthrough", Some([0, 600]), Some(r#"{"modkit":1,"params":{}}"#)));
+            assert_eq!(mod_cables(&saved), vec![(2, 3, 10, 1, 3), (2, 4, 10, 2, 3)]);
+            for c in &saved.cables {
+                assert_eq!(Some(saved.modules[c.to_slot].uid.unwrap()), c.to_uid);
+                assert_eq!(Some(saved.modules[c.from_slot].uid.unwrap()), c.from_uid);
+            }
+            saved
+        };
+        check(&s);
+        s.move_modules(&[(1, [0, 1000])]).unwrap();
+        check(&s);
+        s.undo_redo(false);
+        let saved = check(&s);
+        let text = toml::to_string(&saved).unwrap();
+        let reread: Profile = toml::from_str(&text).unwrap();
+        assert_eq!(mod_cables(&reread), mod_cables(&saved));
+
+        // removing the amp drops the kept cables that used it
+        let amp = s.module_by_uid(2).unwrap();
+        s.remove_module(amp);
+        assert!(mod_cables(&s.to_profile()).is_empty());
+        assert!(s.to_profile().modules.iter().any(|m| m.uid == Some(10)));
+        s.clear_for_new(8, 2);
+        assert!(s.kept.is_empty() && s.kept_notice().is_none());
+    }
+
+    #[test]
+    fn modules_of_missing_mods_keep_their_space() {
+        registry::load_modules(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/modules"));
+        use apricott_common::module::{MODULE_H, MODULE_W};
+        let wide = [2 * MODULE_W, MODULE_H];
+        let mut p = Profile { module_w: Some(MODULE_W), ..Default::default() };
+        p.modules.push(ProfileModule {
+            type_name: "mod:test.wide".into(), slot_index: 0, uid: Some(10), pos: Some([0, 0]),
+            device_name: None, device_label: None, device_port: None, size: Some(wide),
+        });
+        let mut s = ServiceState::new();
+        s.apply_profile(&p);
+        assert_eq!(s.kept.len(), 1);
+        let ServerMessage::FullState { reserved, .. } = s.full_state_message() else { panic!() };
+        assert_eq!(reserved, vec![([0, 0], wide)]);
+
+        // the first free spot is past it, not on it
+        let amp = s.add_module("Amplifier").unwrap();
+        let at = s.modules[amp].pos;
+        assert!(!overlaps_sized([0, 0], wide, at, s.modules[amp].size), "placed at {at:?}");
+        // a drop or a move onto it is refused
+        let step = MODULE_W + apricott_common::module::GRID;
+        assert!(s.add_module_placed("Amplifier", 77, [step, 0]).is_err());
+        let uid = s.modules[amp].uid;
+        assert!(s.move_module_to(uid, [step, 0]).is_err());
+        assert!(s.move_modules(&[(uid, [0, 0])]).is_err());
+        assert!(s.move_modules(&[(uid, [at[0], 600])]).is_ok());
+        // its size is saved with it
+        let saved = s.to_profile();
+        assert_eq!(saved.modules.iter().find(|m| m.uid == Some(10)).unwrap().size, Some(wide));
+
+        // a rack saved without sizes: a standard module's space
+        p.modules[0].size = None;
+        s.apply_profile(&p);
+        let ServerMessage::FullState { reserved, .. } = s.full_state_message() else { panic!() };
+        assert_eq!(reserved, vec![([0, 0], apricott_common::module::default_size())]);
+
+        // a bad saved size: a standard module's space, and it isn't saved again
+        for bad in [[0, 0], [1, 1], [-144, 256], [i32::MAX, i32::MAX], [MODULE_W, 100_000]] {
+            p.modules[0].size = Some(bad);
+            s.apply_profile(&p);
+            let ServerMessage::FullState { reserved, .. } = s.full_state_message() else { panic!() };
+            assert_eq!(reserved, vec![([0, 0], apricott_common::module::default_size())], "{bad:?}");
+            assert!(s.add_module_placed("Amplifier", 78, [step, 0]).is_ok(), "{bad:?}");
+            assert_eq!(s.to_profile().modules.iter().find(|m| m.uid == Some(10)).unwrap().size, None);
+            s.remove_module(s.module_by_uid(78).unwrap());
+        }
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn reinstalled_mods_get_their_modules_back() {
+        let mut s = ServiceState::new();
+        s.apply_profile(&rack_with_mod());
+        let saved = s.to_profile();
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../modkit-tests/fixtures/good/test.passthrough");
+        let lm = apricott_mod::load_dir(std::path::Path::new(dir), &apricott_mod::Context::loader()).ok().unwrap();
+        apricott_mod::registry::set_thread_mods(vec![lm]);
+        let mut s = ServiceState::new();
+        assert!(s.apply_profile(&saved).is_empty());
+        assert!(s.kept.is_empty() && s.kept_cables.is_empty());
+        let m = &s.modules[s.module_by_uid(10).unwrap()];
+        assert_eq!((m.audio_kind, m.pos, m.device_name.as_str()), (AudioKind::Mod, [0, 600], r#"{"modkit":1,"params":{}}"#));
+        assert_eq!(s.cables.len(), 4);
+        assert_eq!(mod_cables(&s.to_profile()), mod_cables(&saved));
+    }
+
+    #[cfg(feature = "mods")]
+    #[test]
+    fn cables_to_jacks_a_mod_no_longer_has_are_named() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../modkit-tests/fixtures/good/test.passthrough");
+        let lm = apricott_mod::load_dir(std::path::Path::new(dir), &apricott_mod::Context::loader()).ok().unwrap();
+        apricott_mod::registry::set_thread_mods(vec![lm]);
+        let mut p = rack_with_mod();
+        // saved with an older version that had jacks 7 and 8
+        p.cables.push(ProfileCable { from_slot: 1, to_slot: 2, from_uid: Some(2), to_uid: Some(10), from_jack_id: 5, to_jack_id: 7, color_index: 0 });
+        p.cables.push(ProfileCable { from_slot: 2, to_slot: 1, from_uid: Some(10), to_uid: Some(2), from_jack_id: 8, to_jack_id: 1, color_index: 0 });
+        let mut s = ServiceState::new();
+        s.apply_profile(&p);
+        assert_eq!(s.lost_cables, vec!["Stereo Through 1.0.0: 2 cables removed, jacks 7, 8 no longer exist".to_string()]);
+        // the two good cables are there, the lost ones aren't saved back
+        assert_eq!(mod_cables(&s.to_profile()).len(), 2);
+        s.apply_profile(&s.to_profile());
+        assert!(s.lost_cables.is_empty());
+        // one cable
+        let mut p = rack_with_mod();
+        p.cables.push(ProfileCable { from_slot: 1, to_slot: 2, from_uid: Some(2), to_uid: Some(10), from_jack_id: 5, to_jack_id: 11, color_index: 0 });
+        s.apply_profile(&p);
+        assert_eq!(s.lost_cables, vec!["Stereo Through 1.0.0: 1 cable removed, jack 11 no longer exists".to_string()]);
+    }
+
+    #[test]
+    fn unknown_builtin_types_are_still_dropped() {
+        let mut s = ServiceState::new();
+        let mut p = rack(2);
+        p.modules[1].type_name = "Theremin".into();
+        assert_eq!(s.apply_profile(&p), vec!["Theremin".to_string()]);
+        assert!(s.kept.is_empty());
+        assert_eq!(s.to_profile().modules.len(), 1);
     }
 
     #[test]

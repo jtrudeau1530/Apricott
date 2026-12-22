@@ -15,6 +15,9 @@ pub const VIRTUAL_OUTPUT_DESC: &str = "Apricott Output";
 /// What volume mixers and apps show for the virtual input.
 pub const VIRTUAL_INPUT_DESC: &str = "Apricott Input";
 
+/// media.class of mod nodes: not Audio/*, so desktop mixers and pulse leave them alone.
+pub const DSP_CLASS: &str = "Apricott/Module";
+
 #[derive(Debug, Clone)]
 pub struct Node {
     pub id: u32,
@@ -41,6 +44,10 @@ impl Node {
     }
     pub fn is_source(&self) -> bool {
         self.class.starts_with("Audio/Source")
+    }
+    /// A mod module's DSP node, run by the mod host.
+    pub fn is_apricott_dsp(&self) -> bool {
+        self.class == DSP_CLASS || self.get("apricott.dsp") == Some("true")
     }
     /// One of Apricott's own virtual devices.
     pub fn is_apricott_virtual(&self) -> bool {

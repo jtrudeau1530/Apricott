@@ -7,6 +7,10 @@ pub mod decor_ui;
 pub mod file_menu;
 pub mod jack_widget;
 pub mod lcd;
+#[cfg(feature = "mods")]
+pub mod file_pick;
+#[cfg(feature = "mods")]
+pub mod mod_panel;
 pub mod module_widget;
 pub mod new_rack_dialog;
 pub mod panel;
@@ -18,6 +22,7 @@ mod service_notice;
 pub mod settings_panel;
 pub mod status_indicator;
 pub mod toolbar;
+pub mod update;
 
 use crate::state::AppState;
 
@@ -30,6 +35,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
     catalog::draw(ctx, state);
     // stale while the service is away
     if state.ipc.is_some() {
+        update::notice(ctx, state);
         routing_notices::draw(ctx, state);
     }
     rack_viewport::draw(ctx, state);
@@ -38,6 +44,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
     new_rack_dialog::draw(ctx, state);
     profile_dialog::draw(ctx, state);
     profile_warning::draw(ctx, state);
+    update::view(ctx, state);
     if state.ipc.is_some() {
         status_indicator::draw(ctx, state);
     }
@@ -45,6 +52,8 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
     rack_viewport::draw_color_popup(ctx, state);
     decor_ui::tool_hint(ctx, state);
     decor_ui::popups(ctx, state);
+    #[cfg(feature = "mods")]
+    file_pick::draw(ctx, state);
 }
 
 // C closes the catalog while its search is empty

@@ -128,17 +128,20 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
             let search_lower = state.catalog_search.to_lowercase();
             let all = registry::all_module_types();
             let category_of = |m: &apricott_common::module::ModuleType| -> &'static str {
-                CATEGORIES.iter().copied().find(|c| *c == m.category).unwrap_or("Other")
+                CATEGORIES.iter().chain(&MOD_CATEGORIES).copied().find(|c| *c == m.category).unwrap_or("Other")
             };
             let mut sections: Vec<Section> = CATEGORIES.iter().map(|c| Section::Modules(c)).collect();
-            if all.iter().any(|m| category_of(m) == "Other") {
-                sections.push(Section::Modules("Other"));
+            // these only when something is in them
+            for c in MOD_CATEGORIES.iter().copied().chain(["Other"]) {
+                if all.iter().any(|m| category_of(m) == c) {
+                    sections.push(Section::Modules(c));
+                }
             }
             let first_decor = sections.len();
             sections.extend(DECOR_CATEGORIES.iter().map(|c| Section::Decor(c)));
             let matches = |m: &apricott_common::module::ModuleType| {
                 search_lower.is_empty()
-                    || m.name.to_lowercase().contains(&search_lower)
+                    || m.title().to_lowercase().contains(&search_lower)
                     || m.description.to_lowercase().contains(&search_lower)
             };
             let decor_matches = |e: &DecorEntry| {
@@ -215,7 +218,7 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 Section::Modules(cat) => {
                     let mut in_section: Vec<apricott_common::module::ModuleType> =
                         all.iter().filter(|m| category_of(m) == cat && matches(m)).cloned().collect();
-                    in_section.sort_by(|a, b| (a.size[0], &a.name).cmp(&(b.size[0], &b.name)));
+                    in_section.sort_by(|a, b| (a.size[0], a.title()).cmp(&(b.size[0], b.title())));
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(&mut grid_ui, |ui| {
                         if in_section.is_empty() {
                             ui.add_space(20.0);
@@ -281,11 +284,14 @@ fn short_name(section: &str) -> &str {
     match section {
         "Inputs / Sources" => "Sources",
         "External Connections" => "External",
+        "Players / Recorders" => "Play / Record",
         s => s,
     }
 }
 
 const CATEGORIES: [&str; 6] = ["Inputs / Sources", "Outputs", "Processing", "Switches", "Control", "External Connections"];
+// sections mods can use besides the ones above
+const MOD_CATEGORIES: [&str; 2] = ["Generators", "Players / Recorders"];
 
 // one entry tile, true when a drag starts
 fn entry(ui: &mut egui::Ui, state: &mut AppState, module_type: &apricott_common::module::ModuleType, size: egui::Vec2) -> bool {
@@ -299,7 +305,7 @@ fn entry(ui: &mut egui::Ui, state: &mut AppState, module_type: &apricott_common:
             }
             crate::ui::module_widget::draw_preview(ui.painter(), &state.sprites, module_type, preview_rect, egui::Color32::WHITE);
             ui.add_space(3.0);
-            ui.add(egui::Label::new(egui::RichText::new(&module_type.name).strong().size(11.5)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(module_type.title()).strong().size(11.5)).wrap());
             if response.drag_started() {
                 state.drag_state = DragState::DraggingFromCatalog {
                     module_type: module_type.clone(),
@@ -307,12 +313,23 @@ fn entry(ui: &mut egui::Ui, state: &mut AppState, module_type: &apricott_common:
                 };
                 grabbed = true;
             }
-            if !module_type.description.is_empty() {
-                response.on_hover_text(&module_type.description);
+            let hover = hover_text(module_type);
+            if !hover.is_empty() {
+                response.on_hover_text(hover);
             }
         });
     });
     grabbed
+}
+
+// description, and who made a mod
+fn hover_text(module_type: &apricott_common::module::ModuleType) -> String {
+    #[cfg(feature = "mods")]
+    if let Some(m) = apricott_mod::registry::find(&module_type.name) {
+        let by = format!("Mod by {}, version {}", m.manifest.info.author, m.manifest.info.version);
+        return if module_type.description.is_empty() { by } else { format!("{}\n{by}", module_type.description) };
+    }
+    module_type.description.clone()
 }
 
 const DECOR_CATEGORIES: [&str; 2] = ["Clips", "Organization"];

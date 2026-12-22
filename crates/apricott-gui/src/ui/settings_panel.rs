@@ -53,7 +53,13 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
 
     // ---- settings popup ----
     let panel_width = 200.0;
-    let panel_height = 250.0;
+    let clock_note = clock_note(state);
+    let note_w = panel_width - 24.0;
+    let note_h = clock_note.as_ref().map_or(0.0, |t| {
+        ctx.fonts(|f| f.layout(t.clone(), egui::FontId::proportional(10.0), egui::Color32::WHITE, note_w).size().y) + 6.0
+    });
+    // ends under the update check (the clock note pushes it down)
+    let panel_height = 326.0 + note_h;
     let panel_pos = egui::pos2(
         btn_margin,
         screen.max.y - btn_size - btn_margin - panel_height - 8.0,
@@ -234,6 +240,47 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
                 state.ui_sounds.save_settings();
                 state.ui_sounds.play_jack_in(); // preview at the new level
             }
+
+            let clock_y = fx_y + 48.0;
+            let label_rect = egui::Rect::from_min_size(egui::pos2(panel_rect.min.x + 12.0, clock_y - 8.0), egui::vec2(panel_width - 24.0, 16.0));
+            ui.painter().text(
+                egui::pos2(label_rect.min.x, clock_y),
+                egui::Align2::LEFT_CENTER,
+                "Audio clock",
+                egui::FontId::proportional(11.0),
+                egui::Color32::from_gray(200),
+            );
+            ui.interact(label_rect, egui::Id::new("audio_clock_label"), egui::Sense::hover()).on_hover_text(CLOCK_HELP);
+            let combo_rect = egui::Rect::from_min_size(egui::pos2(panel_rect.min.x + 12.0, clock_y + 10.0), egui::vec2(panel_width - 24.0, 20.0));
+            let mut pick: Option<String> = None;
+            let choices = clock_choices(state);
+            let current = choices.iter().find(|(v, _)| *v == state.clock.pin).map(|(_, l)| l.clone()).unwrap_or_else(|| state.clock.pin.clone());
+            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(combo_rect), |ui| {
+                egui::ComboBox::from_id_salt("audio_clock")
+                    .width(panel_width - 24.0)
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for (value, label) in &choices {
+                            if ui.selectable_label(*value == state.clock.pin, label).clicked() {
+                                pick = Some(value.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(CLOCK_HELP);
+            });
+            if let Some(p) = pick.filter(|p| *p != state.clock.pin) {
+                state.clock.pin = p.clone();
+                state.clock_pending = true;
+                state.send_ipc_cmd(apricott_common::ipc::ClientMessage::SetClock { pin: p });
+            }
+            if let Some(note) = &clock_note {
+                let note_rect = egui::Rect::from_min_size(egui::pos2(panel_rect.min.x + 12.0, clock_y + 36.0), egui::vec2(note_w, note_h));
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(note_rect).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(note).size(10.0).color(egui::Color32::from_gray(160))).wrap());
+                });
+            }
+            updates(ui, state, panel_rect, clock_y + 48.0 + note_h);
         });
 
     // click outside closes it
@@ -241,9 +288,85 @@ pub fn draw(ctx: &egui::Context, state: &mut AppState) {
         if let Some(pos) = ctx.input(|i| i.pointer.interact_pos()) {
             let gear_rect = egui::Rect::from_min_size(gear_pos, egui::vec2(btn_size, btn_size));
             let panel_rect = egui::Rect::from_min_size(panel_pos, egui::vec2(panel_width, panel_height));
-            if !gear_rect.contains(pos) && !panel_rect.contains(pos) {
+            if !gear_rect.contains(pos) && !panel_rect.contains(pos) && !ctx.memory(|m| m.any_popup_open()) {
                 state.settings_open = false;
             }
         }
+    }
+}
+
+// ---- audio clock ----
+
+const CLOCK_HELP: &str = "Which device sets the timing of all audio on this computer. If a webcam sets it, audio can sound robotic.\n\nWrites ~/.config/wireplumber/wireplumber.conf.d/91-apricott-clock.conf, which overrides priority rules in files that sort before it. Off removes the file.\n\nWirePlumber reads it when it starts: log out and back in, or run: systemctl --user restart wireplumber";
+
+// (setting, label): off, auto, then each sound card output
+fn clock_choices(state: &AppState) -> Vec<(String, String)> {
+    let mut v = vec![("off".to_string(), "Off".to_string()), ("auto".to_string(), "Main output".to_string())];
+    v.extend(state.alsa_playback_devices.iter().filter(|(name, _)| name.starts_with("alsa_output.")).map(|(n, d)| (n.clone(), d.clone())));
+    v
+}
+
+// what the setting is doing; None while a new choice is on its way, or when off and nothing is left over
+fn clock_note(state: &AppState) -> Option<String> {
+    if state.clock_pending {
+        return None;
+    }
+    let desc = |name: &str| state.alsa_playback_devices.iter().find(|(n, _)| n == name).map(|(_, d)| d.clone()).unwrap_or_else(|| name.to_string());
+    match (state.clock.pin.as_str(), &state.clock.pinned) {
+        ("off", _) if state.clock.loaded => Some("Off. The earlier setting stays until WirePlumber restarts: log out and back in.".into()),
+        ("off", _) => None,
+        (_, Some(p)) if state.clock.driving => Some(format!("Timing follows {}.", desc(p))),
+        (_, Some(p)) if state.clock.loaded => Some(format!("Set to {}. It isn't setting the timing right now.", desc(p))),
+        (_, Some(p)) => Some(format!("Set to {}. Applies to all audio on this computer once WirePlumber restarts: log out and back in.", desc(p))),
+        ("auto", None) => Some("No sound card output on the main output's path right now.".into()),
+        (_, None) => Some("This device isn't a sound card output.".into()),
+    }
+}
+
+// ---- updates ----
+
+// Daily check toggle, Check now, and what the last check found.
+fn updates(ui: &mut egui::Ui, state: &mut AppState, panel_rect: egui::Rect, y: f32) {
+    use apricott_common::ipc::ClientMessage;
+    use apricott_common::update::UpdatePhase;
+
+    let painter = ui.painter().clone();
+    let left = panel_rect.min.x + 12.0;
+    let width = panel_rect.width() - 24.0;
+    painter.text(egui::pos2(left, y), egui::Align2::LEFT_CENTER, "Check for updates automatically", egui::FontId::proportional(11.0), egui::Color32::from_gray(160));
+    let toggle_rect = egui::Rect::from_min_size(egui::pos2(panel_rect.max.x - 28.0, y - 8.0), egui::vec2(16.0, 16.0));
+    let toggle = ui.interact(toggle_rect, egui::Id::new("update_checks_toggle"), egui::Sense::click());
+    let on = state.update.checks_on;
+    art::draw(&painter, if on { "ui/toggle-on" } else { "ui/toggle-off" }, toggle_rect, egui::Color32::WHITE);
+    if on {
+        painter.text(toggle_rect.center(), egui::Align2::CENTER_CENTER, "\u{2713}", egui::FontId::proportional(12.0), egui::Color32::WHITE);
+    }
+    if toggle.clicked() {
+        state.update.checks_on = !on;
+        state.send_ipc_cmd(ClientMessage::SetUpdateChecks { on: !on });
+    }
+
+    // busy downloading or installing counts as checking
+    let checking = state.update.checking || state.update.phase.busy();
+    let btn_rect = egui::Rect::from_min_size(egui::pos2(left, y + 12.0), egui::vec2(width, 24.0));
+    let btn = ui.interact(btn_rect, egui::Id::new("update_check_now"), egui::Sense::click());
+    art::draw9(&painter, if btn.hovered() && !checking { "ui/wide-button-hover" } else { "ui/wide-button" }, btn_rect, 1.0, [5.0; 4], egui::Color32::WHITE);
+    painter.text(btn_rect.center(), egui::Align2::CENTER_CENTER, if state.update.checking { "Checking..." } else { "Check now" }, egui::FontId::proportional(11.0), egui::Color32::from_gray(200));
+    if btn.clicked() && !checking {
+        state.update.checking = true;
+        state.send_ipc_cmd(ClientMessage::CheckForUpdate);
+    }
+
+    // only the answer to Check now; automatic checks show in the notice bar
+    let line = match &state.update.phase {
+        _ if !state.update.manual || state.update.checking => None,
+        _ if !state.update.check_error.is_empty() => Some(state.update.check_error.clone()),
+        UpdatePhase::UpToDate => Some(format!("Apricott {} is up to date.", state.update.current)),
+        UpdatePhase::Available(r) => Some(format!("Apricott {} is available.", r.version)),
+        _ => None,
+    };
+    if let Some(line) = line {
+        let text = painter.layout(line, egui::FontId::proportional(11.0), egui::Color32::from_gray(160), width);
+        painter.galley(egui::pos2(left, y + 42.0), text, egui::Color32::from_gray(160));
     }
 }

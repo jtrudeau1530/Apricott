@@ -2,6 +2,7 @@ use std::time::Instant;
 
 use eframe::CreationContext;
 use apricott_common::ipc::ServerMessage;
+use apricott_common::update::{UpdatePhase, UpdateStatus};
 use crate::art;
 use crate::ipc_client::IpcClient;
 use crate::registry;
@@ -13,8 +14,14 @@ pub struct ApricottApp {
     pub state: AppState,
     pub last_frame_instant: Option<Instant>,
     pub retry_timer: f32,
-    /// Test aid: APRICOTT_GUI_SCREENSHOT=<file.png> saves a screenshot and exits.
+    /// Test aid: APRICOTT_GUI_SCREENSHOT=<file.png> saves a screenshot and exits, after APRICOTT_GUI_SCREENSHOT_FRAMES frames (120).
     pub screenshot: Option<(std::path::PathBuf, u32)>,
+    /// Test aid: APRICOTT_GUI_POINTER=<x>,<y> keeps the pointer there (hover text in screenshots).
+    pointer: Option<egui::Pos2>,
+    // the packaged GUI, to reopen after an update; None for other builds
+    package_exe: Option<std::path::PathBuf>,
+    // an update installed a new GUI: open it and close this one
+    reopen: bool,
 }
 
 impl ApricottApp {
@@ -30,17 +37,25 @@ impl ApricottApp {
                 Some(tried)
             }
         };
+        #[cfg(feature = "mods")]
+        crate::mods::load();
         registry::load_modules(&apricott_common::paths::asset("modules").to_string_lossy());
 
         let sprites = SpriteCache::load(&cc.egui_ctx);
         install_note_fonts(&cc.egui_ctx);
 
         let mut state = AppState::new(sprites);
+        let package_exe = apricott_common::paths::packaged_exe("apricott-gui");
+        state.packaged_gui = package_exe.is_some();
         // test aid: APRICOTT_GUI_OPEN_CATALOG=1 starts with the catalog open
         if std::env::var("APRICOTT_GUI_OPEN_CATALOG").is_ok_and(|v| v == "1") {
             state.catalog_open = true;
             state.catalog_anim_t = 1.0;
             state.catalog_search = std::env::var("APRICOTT_GUI_CATALOG_SEARCH").unwrap_or_default();
+        }
+        // test aid: APRICOTT_GUI_OPEN_SETTINGS=1 starts with the settings open
+        if std::env::var("APRICOTT_GUI_OPEN_SETTINGS").is_ok_and(|v| v == "1") {
+            state.settings_open = true;
         }
         // test aid: APRICOTT_GUI_ZOOM=<factor> sets the starting zoom
         if let Some(z) = std::env::var("APRICOTT_GUI_ZOOM").ok().and_then(|v| v.parse::<f32>().ok()) {
@@ -48,6 +63,8 @@ impl ApricottApp {
             state.zoom_target = z;
             state.fit_view_pending = false;
         }
+        // test aid: APRICOTT_GUI_OPEN_UPDATE=1 opens the update view once there's one
+        state.update_open = std::env::var("APRICOTT_GUI_OPEN_UPDATE").is_ok_and(|v| v == "1");
         // art missing counts as an assets error
         state.assets_error = assets_error.or_else(|| art::missing().map(String::from));
 
@@ -69,6 +86,12 @@ impl ApricottApp {
             last_frame_instant: None,
             retry_timer: 0.0,
             screenshot: std::env::var_os("APRICOTT_GUI_SCREENSHOT").map(|p| (p.into(), 0)),
+            pointer: std::env::var("APRICOTT_GUI_POINTER").ok().and_then(|v| {
+                let (x, y) = v.split_once(',')?;
+                Some(egui::pos2(x.trim().parse().ok()?, y.trim().parse().ok()?))
+            }),
+            package_exe,
+            reopen: false,
         }
     }
 
@@ -83,7 +106,11 @@ impl ApricottApp {
                 playback_devices,
                 capture_devices,
                 decor,
+                reserved,
             } => {
+                // the status that follows is complete
+                #[cfg(feature = "mods")]
+                self.state.mod_status.clear();
                 // first rack this session: fit it in the window
                 if self.state.fit_view_pending {
                     self.state.fit_view_pending = false;
@@ -99,6 +126,7 @@ impl ApricottApp {
                     capture_devices,
                     &decor,
                 );
+                self.state.reserved = reserved;
             }
             ServerMessage::Levels { .. } => {}
             ServerMessage::ProfileLoaded { name, missing_modules } => {
@@ -140,11 +168,62 @@ impl ApricottApp {
             ServerMessage::RoutingNotices { lines } => {
                 self.state.routing_notices = lines;
             }
+            ServerMessage::ClockState { status } => {
+                // one for an older choice is stale
+                if !self.state.clock_pending || status.pin == self.state.clock.pin {
+                    self.state.clock_pending = false;
+                    self.state.clock = status;
+                }
+            }
+            #[cfg(feature = "mods")]
+            ServerMessage::ModStatus { entries } => self.state.apply_mod_status(entries),
+            ServerMessage::Update { status } => self.on_update(status),
             ServerMessage::Error { message } => {
                 log::error!("Service error: {message}");
             }
             // already applied locally
             _ => {}
+        }
+    }
+}
+
+impl ApricottApp {
+    fn on_update(&mut self, status: UpdateStatus) {
+        let was_checking = self.state.update.checking;
+        self.state.update_lost_at = None;
+        match &status.phase {
+            // Check now found one: show it
+            UpdatePhase::Available(_) if was_checking && !status.checking && status.manual => self.state.update_open = true,
+            UpdatePhase::Installed { version } if version != env!("CARGO_PKG_VERSION") => {
+                // once only, in case the new GUI didn't get installed
+                let again = std::env::var("APRICOTT_GUI_REOPENED").is_ok_and(|v| v == *version);
+                if self.package_exe.is_some() && !again && self.screenshot.is_none() {
+                    self.reopen = true;
+                }
+            }
+            _ => {}
+        }
+        // the install this GUI asked for is over (or never started)
+        if !status.phase.busy() {
+            self.state.update_started = false;
+        }
+        // nothing left to show in the update view
+        if status.release().is_none() {
+            self.state.update_open = false;
+        }
+        self.state.update = status;
+    }
+
+    // Start the new GUI and close this one.
+    fn reopen_updated(&mut self, ctx: &egui::Context) {
+        self.reopen = false;
+        let (Some(exe), UpdatePhase::Installed { version }) = (&self.package_exe, &self.state.update.phase) else { return };
+        match std::process::Command::new(exe).env("APRICOTT_GUI_REOPENED", version).spawn() {
+            Ok(_) => {
+                log::info!("opening the updated rack ({version})");
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(e) => log::error!("can't open the updated rack {}: {e}", exe.display()),
         }
     }
 }
@@ -183,7 +262,8 @@ impl ApricottApp {
     fn screenshot_for_tests(&mut self, ctx: &egui::Context) {
         let Some((path, frames)) = self.screenshot.as_mut() else { return };
         *frames += 1;
-        if *frames == 120 {
+        let at: u32 = std::env::var("APRICOTT_GUI_SCREENSHOT_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
+        if *frames == at {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         }
         let shot = ctx.input(|i| {
@@ -223,6 +303,9 @@ pub(crate) fn restart_ime_before_commits(events: &mut Vec<egui::Event>) {
 impl eframe::App for ApricottApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         restart_ime_before_commits(&mut raw_input.events);
+        if let Some(p) = self.pointer {
+            raw_input.events.push(egui::Event::PointerMoved(p));
+        }
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -248,6 +331,9 @@ impl eframe::App for ApricottApp {
         if self.state.ipc.as_ref().is_some_and(|c| c.is_closed()) {
             log::warn!("Lost the connection to apricott-service; reconnecting");
             self.state.ipc = None;
+            if self.state.update_started {
+                self.state.update_lost_at = Some(Instant::now());
+            }
             self.retry_timer = 0.5;
         }
 
@@ -269,6 +355,10 @@ impl eframe::App for ApricottApp {
                     log::info!("Reconnected to apricott-service");
                 }
             }
+        }
+
+        if self.reopen {
+            self.reopen_updated(ctx);
         }
 
         ui::draw(ctx, &mut self.state);

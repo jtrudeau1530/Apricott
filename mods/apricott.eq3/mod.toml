@@ -1,0 +1,194 @@
+modkit = 1
+
+[mod]
+id = "apricott.eq3"
+title = "3-Band EQ"
+version = "1.0.0"
+author = "Apricott"
+description = "Low shelf at 100 Hz, a sweepable mid and a high shelf at 10 kHz, in stereo."
+category = "Processing"
+min_apricott = "0.3.0"
+
+[panel]
+width = 144
+height = 256
+lcd = true
+lcd_text = "MID {mid_freq}"
+
+[[params]]
+id = "low"
+label = "Low"
+min = -12.0
+max = 12.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "mid"
+label = "Mid"
+min = -12.0
+max = 12.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[params]]
+id = "mid_freq"
+label = "Mid frequency"
+min = 200.0
+max = 5000.0
+default = 1000.0
+curve = "log"
+unit = "Hz"
+digits = 0
+
+[[params]]
+id = "high"
+label = "High"
+min = -12.0
+max = 12.0
+default = 0.0
+step = 0.5
+unit = "dB"
+digits = 1
+
+[[jacks]]
+id = 1
+label = "L IN"
+dir = "in"
+signal = "audio"
+x = 24
+y = 216
+
+[[jacks]]
+id = 2
+label = "R IN"
+dir = "in"
+signal = "audio"
+x = 56
+y = 216
+
+[[jacks]]
+id = 3
+label = "L OUT"
+dir = "out"
+signal = "audio"
+x = 88
+y = 216
+
+[[jacks]]
+id = 4
+label = "R OUT"
+dir = "out"
+signal = "audio"
+x = 120
+y = 216
+
+[[controls]]
+id = "low-knob"
+kind = "knob"
+param = "low"
+label = "LOW"
+x = 32
+y = 80
+size = 32
+
+[[controls]]
+id = "mid-knob"
+kind = "knob"
+param = "mid"
+label = "MID"
+x = 72
+y = 80
+size = 32
+
+[[controls]]
+id = "high-knob"
+kind = "knob"
+param = "high"
+label = "HIGH"
+x = 112
+y = 80
+size = 32
+
+[[controls]]
+id = "freq-knob"
+kind = "knob"
+param = "mid_freq"
+label = "MID FREQ"
+x = 72
+y = 148
+size = 32
+
+# low shelf, peak, high shelf per side
+[dsp]
+[[dsp.blocks]]
+id = "low_l"
+type = "biquad"
+value = { mode = 5, freq = 100.0, q = 0.707 }
+bind = { gain_db = "low" }
+
+[[dsp.blocks]]
+id = "mid_l"
+type = "biquad"
+value = { mode = 4, q = 1.0 }
+bind = { freq = "mid_freq", gain_db = "mid" }
+
+[[dsp.blocks]]
+id = "high_l"
+type = "biquad"
+value = { mode = 6, freq = 10000.0, q = 0.707 }
+bind = { gain_db = "high" }
+
+[[dsp.blocks]]
+id = "low_r"
+type = "biquad"
+value = { mode = 5, freq = 100.0, q = 0.707 }
+bind = { gain_db = "low" }
+
+[[dsp.blocks]]
+id = "mid_r"
+type = "biquad"
+value = { mode = 4, q = 1.0 }
+bind = { freq = "mid_freq", gain_db = "mid" }
+
+[[dsp.blocks]]
+id = "high_r"
+type = "biquad"
+value = { mode = 6, freq = 10000.0, q = 0.707 }
+bind = { gain_db = "high" }
+
+[[dsp.wires]]
+from = "jack.1"
+to = "low_l.in"
+
+[[dsp.wires]]
+from = "low_l.out"
+to = "mid_l.in"
+
+[[dsp.wires]]
+from = "mid_l.out"
+to = "high_l.in"
+
+[[dsp.wires]]
+from = "high_l.out"
+to = "jack.3"
+
+[[dsp.wires]]
+from = "jack.2"
+to = "low_r.in"
+
+[[dsp.wires]]
+from = "low_r.out"
+to = "mid_r.in"
+
+[[dsp.wires]]
+from = "mid_r.out"
+to = "high_r.in"
+
+[[dsp.wires]]
+from = "high_r.out"
+to = "jack.4"

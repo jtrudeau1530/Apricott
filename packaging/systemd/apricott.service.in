@@ -19,6 +19,10 @@ Environment=RUST_LOG=info
 # normally and the links Apricott made stay up.
 Restart=on-failure
 RestartSec=3
+# On stop only the service gets SIGTERM; it then stops its mod host, which
+# first saves any recording in progress.
+KillMode=mixed
+TimeoutStopSec=30
 
 [Install]
 WantedBy=default.target

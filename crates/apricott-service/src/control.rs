@@ -171,6 +171,9 @@ impl ControlEngine {
                 _ => {}
             }
         }
+        // mod modules' control outputs, from their status
+        #[cfg(feature = "mods")]
+        jack_out.extend(state.mod_signals.iter().map(|(k, v)| (*k, *v)));
         if on_now != self.on {
             self.on = on_now;
         }
@@ -245,6 +248,14 @@ impl ControlEngine {
         self.sending = routed.into_keys().collect();
         self.sides = routers.iter().map(|(uid, c)| (*uid, c.b)).collect();
         self.toggles = toggles;
+
+        // mod modules act on their inputs themselves (mods::control)
+        #[cfg(feature = "mods")]
+        {
+            let mods: HashSet<u64> = state.modules.values().filter(|m| m.audio_kind == AudioKind::Mod).map(|m| m.uid).collect();
+            state.mod_ctl_inputs = inputs.iter().filter(|((u, _), _)| mods.contains(u)).map(|(k, v)| (*k, *v)).collect();
+            state.mod_ctl_plugged = plugged.iter().filter(|(u, _)| mods.contains(u)).copied().collect();
+        }
 
         // ---- act on inputs ----
         // Last action wins, so a panel click and a signal can both be used.
